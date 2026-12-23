@@ -77,7 +77,12 @@ impl Handle {
     pub fn start(pid: i32, app_id: String, hidden: bool, active: bool) -> Handle {
         let handle = Handle(Arc::new(Shared::default()));
         let mine = handle.clone();
-        let run = move || App::run(pid, app_id, hidden, active, mine);
+        let run = move || {
+            // Moving windows is as urgent as drawing them, even while the machine is busy compiling.
+            // SAFETY: only affects this thread.
+            unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE, 0) };
+            App::run(pid, app_id, hidden, active, mine);
+        };
         if let Err(e) = std::thread::Builder::new().name(format!("app {pid}")).spawn(run) {
             eprintln!("belinda: cannot watch process {pid}: {e}");
         }
