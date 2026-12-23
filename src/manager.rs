@@ -107,6 +107,8 @@ const FOCUS_GUARD: f64 = 0.4;
 /// Frame changes this soon after a placement are its echo.
 const FRAME_ECHO: f64 = 0.15;
 const REASSERT_LIMIT: u32 = 3;
+/// macOS reports the focus of a new window a moment after the window. Until then, it has not found its place yet.
+const ARRIVAL: f64 = 0.5;
 
 #[derive(Debug)]
 enum Presence {
@@ -126,6 +128,8 @@ struct Window {
     /// What the application settled on instead.
     accepted: Option<Rect>,
     reasserts: u32,
+    /// When it opened, until it first gets focus.
+    arrived: Option<f64>,
     /// Where a suspended window returns to.
     suspended: Option<Slot>,
 }
@@ -561,6 +565,7 @@ impl Manager {
             sent_at: f64::NEG_INFINITY,
             accepted: None,
             reasserts: 0,
+            arrived: Some(self.now),
             suspended: None,
         };
         self.windows.insert(id, window);
@@ -814,6 +819,9 @@ impl Manager {
         self.select(id, None, !self.mouse_down);
         if !self.mouse_down {
             self.arrange(How::Animate);
+        }
+        if let Some(window) = self.windows.get_mut(&id) {
+            window.arrived = None;
         }
     }
 
@@ -1573,7 +1581,8 @@ impl Manager {
     /// Gives every window its target.
     fn arrange(&mut self, how: How) {
         let animate = self.config.animate && how != How::Jump;
-        let mut targets: BTreeMap<WindowId, (Rect, f64)> = BTreeMap::new();
+        // Where each window goes, the speed it is flung with, and whether all of its width shows there.
+        let mut targets: BTreeMap<WindowId, (Rect, f64, bool)> = BTreeMap::new();
         for (m, monitor) in self.monitors.iter().enumerate() {
             let workspace = &monitor.workspaces[monitor.active];
             let origin = self.viewport(m);
@@ -1582,13 +1591,16 @@ impl Manager {
                 _ => 0.0,
             };
             for (id, f) in workspace.strip.frames(&self.view(m)) {
-                targets.insert(id, (Rect::new(origin.x + f.x, origin.y + f.y, f.w, f.h), velocity));
+                let target = Rect::new(origin.x + f.x, origin.y + f.y, f.w, f.h);
+                let display = monitor.display.frame;
+                let in_view = target.x >= display.x - 1.0 && target.right() <= display.right() + 1.0;
+                targets.insert(id, (target, velocity, in_view));
             }
-            targets.extend(workspace.floating.iter().map(|id| (*id, (self.windows[id].float_frame, 0.0))));
+            targets.extend(workspace.floating.iter().map(|id| (*id, (self.windows[id].float_frame, 0.0, true))));
         }
         let (now, duration, curve) = (self.now, self.config.duration, self.config.curve);
         for (id, window) in &mut self.windows {
-            let Some((target, fling)) = targets.get(id) else {
+            let Some((target, fling, in_view)) = targets.get(id) else {
                 window.presence = Presence::Hidden;
                 continue;
             };
@@ -1603,9 +1615,13 @@ impl Manager {
                 let (at, velocity) = motion.sample(now);
                 Motion::new(at, to, velocity + extra, now, duration, curve)
             };
+            // A new window has kept the user waiting already: it appears in its place while the others make room. One
+            // out of view glides there instead, as focus is likely to bring it back into view at once.
+            let direct = *in_view && window.arrived.is_some_and(|at| now - at < ARRIVAL);
             let (x, y) = match &window.presence {
+                _ if direct => (still(target.x), still(target.y)),
                 Presence::Shown { x, y, .. } => (go(x, target.x, *fling), go(y, target.y, 0.0)),
-                // Coming from a hidden workspace: appear in place. New or dropped: glide in from where it is.
+                // Coming from a hidden workspace: appear in place. Otherwise glide in from where it is.
                 Presence::Hidden if window.sent.is_some() => (still(target.x), still(target.y)),
                 Presence::Hidden => {
                     let from = window.info.frame;
