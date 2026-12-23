@@ -25,8 +25,8 @@ open /Applications/Belinda.app
 ```
 
 macOS asks for the Accessibility permission; allow Belinda under System Settings > Privacy & Security > Accessibility.
-Belinda waits and starts as soon as it is allowed. Its menu bar item shows whether it is running or still waiting, and
-quits it. For the command line:
+Belinda waits and starts as soon as it is allowed. Its menu bar item shows a warning triangle while waiting, then the
+current workspace and how many the focused display has, such as 2/3. It also quits Belinda. For the command line:
 
 ```sh
 sudo ln -s /Applications/Belinda.app/Contents/MacOS/belinda /usr/local/bin/belinda

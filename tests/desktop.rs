@@ -28,6 +28,23 @@ fn switching_workspaces_parks_and_restores() {
 }
 
 #[test]
+fn workspace_position_follows_the_focused_display() {
+    let mut mac = side_by_side();
+    assert_eq!(mac.manager.workspace_position(), Some((1, 1)));
+    open_on(&mut mac, 1, 100.0);
+    assert_eq!(mac.manager.workspace_position(), Some((1, 2)));
+    mac.act("workspace-next");
+    assert_eq!(mac.manager.workspace_position(), Some((2, 2)));
+    open_on(&mut mac, 2, 100.0);
+    assert_eq!(mac.manager.workspace_position(), Some((2, 3)));
+    open_on(&mut mac, 3, 1800.0);
+    assert_eq!(mac.manager.workspace_position(), Some((1, 2)));
+    mac.user_focus(1);
+    mac.settle();
+    assert_eq!(mac.manager.workspace_position(), Some((1, 3)));
+}
+
+#[test]
 fn parking_does_not_resize() {
     let mut mac = Mac::new("");
     mac.open([1, 2]);

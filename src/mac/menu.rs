@@ -1,4 +1,4 @@
-//! The menu bar item: shows that Belinda is running, or what it is waiting for, and quits it.
+//! The menu bar item: shows the current workspace, or what Belinda is waiting for, and quits it.
 
 use super::handle;
 use crate::action::Action;
@@ -6,7 +6,10 @@ use crate::manager::Event;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength, NSWorkspace};
+use objc2_app_kit::{
+    NSCellImagePosition, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    NSWorkspace,
+};
 use objc2_foundation::{NSString, NSURL};
 use std::cell::RefCell;
 
@@ -52,6 +55,8 @@ struct Item {
     item: Retained<NSStatusItem>,
     // Menu items do not retain their target.
     target: Retained<Target>,
+    /// The workspace and count on display.
+    workspace: Option<(usize, usize)>,
 }
 
 thread_local! {
@@ -61,9 +66,10 @@ thread_local! {
 /// Shows `status` in the menu bar, adding the item on the first call.
 pub fn show(status: Status, mtm: MainThreadMarker) {
     ITEM.with_borrow_mut(|slot| {
-        let Item { item, target } = slot.get_or_insert_with(|| Item {
+        let Item { item, target, .. } = slot.get_or_insert_with(|| Item {
             item: NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength),
             target: Target::new(mtm),
+            workspace: None,
         });
         let (symbol, text) = match status {
             Status::NeedsPermission => ("exclamationmark.triangle", "Belinda needs the Accessibility permission"),
@@ -77,6 +83,7 @@ pub fn show(status: Status, mtm: MainThreadMarker) {
                 button.setTitle(&NSString::from_str("Belinda"));
             }
             button.setImage(image.as_deref());
+            button.setImagePosition(NSCellImagePosition::ImageLeading);
             button.setToolTip(Some(&text));
         }
         let menu = NSMenu::new(mtm);
@@ -89,6 +96,19 @@ pub fn show(status: Status, mtm: MainThreadMarker) {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         menu.addItem(&entry(&NSString::from_str("Quit Belinda"), Some(sel!(quit:)), target, mtm));
         item.setMenu(Some(&menu));
+    });
+}
+
+/// Shows the current workspace and the number of workspaces next to the icon. Cheap when neither changed.
+pub fn show_workspace(position: (usize, usize), mtm: MainThreadMarker) {
+    ITEM.with_borrow_mut(|slot| {
+        let Some(slot) = slot.as_mut().filter(|s| s.workspace != Some(position)) else { return };
+        slot.workspace = Some(position);
+        let (current, count) = position;
+        if let Some(button) = slot.item.button(mtm) {
+            button.setTitle(&NSString::from_str(&format!("{current}/{count}")));
+            button.setToolTip(Some(&NSString::from_str(&format!("Belinda: workspace {current} of {count}"))));
+        }
     });
 }
 
