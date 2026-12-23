@@ -1,0 +1,144 @@
+# Belinda configuration. Copy to ~/.config/belinda/config.toml; it reloads when saved.
+# Check edits with `belinda config validate`. The values below are the defaults.
+
+[input]
+# What "Mod" stands for in keybinds: any of ctrl, alt, shift, cmd joined with "+".
+# "alt" is easier to reach, but takes over the characters Option types (such as @ [ ] | on German keyboards).
+mod = "ctrl+alt"
+
+[input.touchpad]
+# Swipe sideways to scroll the strip, up or down to switch workspaces. 3, 4, or 0 for off.
+# macOS uses the same swipes: move its own to four fingers in System Settings > Trackpad > More Gestures.
+swipe_fingers = 3
+# Mod plus a two-finger scroll does the same, and never conflicts with macOS.
+mod_scroll = true
+natural_scroll = true
+sensitivity = 1.0
+
+[layout]
+gap = 8
+# Widths and heights the cycle actions step through, as fractions of the display. Widths may go up to 4.0.
+extent_presets = [0.333, 0.5, 0.667]
+# macOS pulls back windows that leave the screen entirely, so columns scrolled out of view keep this many points on it.
+offscreen_sliver = 5
+
+# Extra space reserved at the edges of every display, for example for a status bar.
+[layout.struts]
+left = 0
+right = 0
+top = 0
+bottom = 0
+
+[layout.scrolling]
+default_extent_fraction = 0.5
+# Center the strip while it is narrower than the display.
+center_underfull_strip = true
+# "never", "always", or "on_overflow": center a column when it and the one focus came from do not fit together.
+center_focused = "never"
+# Points the strip moves per layout-scroll-left / layout-scroll-right.
+scroll_step = 60
+
+[animation]
+enabled = true
+# "spring:<damping>,<stiffness>" sets its own duration. "easeout", "easeinout" and "linear" use duration_ms.
+curve = "spring:1,900"
+duration_ms = 250
+
+# Defining this table replaces the whole built-in set. `belinda actions` lists every action.
+[keybinds]
+"Mod+Return" = { action = "spawn open -a Terminal", repeat = false }
+"Mod+Q" = { action = "window-close", repeat = false }
+"Mod+Shift+Escape" = { action = "session-quit", repeat = false }
+"Mod+Shift+C" = { action = "config-reload", repeat = false }
+
+# Focus and movement
+"Mod+Left" = "window-focus-left"
+"Mod+Down" = "window-focus-down"
+"Mod+Up" = "window-focus-up"
+"Mod+Right" = "window-focus-right"
+"Mod+H" = "window-focus-left"
+"Mod+J" = "window-focus-down"
+"Mod+K" = "window-focus-up"
+"Mod+L" = "window-focus-right"
+"Mod+Home" = "column-focus-first"
+"Mod+End" = "column-focus-last"
+"Mod+Tab" = { action = "window-focus-last", repeat = false }
+"Mod+Shift+Left" = "column-move-left"
+"Mod+Shift+Down" = "window-move-down"
+"Mod+Shift+Up" = "window-move-up"
+"Mod+Shift+Right" = "column-move-right"
+"Mod+Shift+H" = "column-move-left"
+"Mod+Shift+J" = "window-move-down"
+"Mod+Shift+K" = "window-move-up"
+"Mod+Shift+L" = "column-move-right"
+"Mod+WheelUp" = "window-focus-left"
+"Mod+WheelDown" = "window-focus-right"
+
+# Displays
+"Mod+Cmd+Left" = "output-focus-left"
+"Mod+Cmd+Right" = "output-focus-right"
+"Mod+Cmd+Up" = "output-focus-up"
+"Mod+Cmd+Down" = "output-focus-down"
+"Mod+Cmd+Shift+Left" = "column-move-to-output-left"
+"Mod+Cmd+Shift+Right" = "column-move-to-output-right"
+"Mod+Cmd+Shift+Up" = "column-move-to-output-up"
+"Mod+Cmd+Shift+Down" = "column-move-to-output-down"
+
+# Layout
+"Mod+T" = { action = "window-toggle-floating", repeat = false }
+"Mod+Shift+T" = { action = "window-focus-switch-floating", repeat = false }
+"Mod+F" = { action = "window-toggle-maximize", repeat = false }
+"Mod+M" = { action = "window-toggle-maximize-to-edges", repeat = false }
+"Mod+Shift+F" = { action = "window-toggle-fullscreen", repeat = false }
+"Mod+C" = "column-center"
+"Mod+R" = "window-cycle-primary-extent"
+"Mod+Shift+R" = "window-cycle-primary-extent-back"
+"Mod+Minus" = "window-modify-primary-extent -0.05"
+"Mod+Equal" = "window-modify-primary-extent +0.05"
+"Mod+Shift+Minus" = "window-modify-secondary-extent -0.05"
+"Mod+Shift+Equal" = "window-modify-secondary-extent +0.05"
+"Mod+Comma" = "window-consume-or-expel-left"
+"Mod+Period" = "window-consume-or-expel-right"
+"Mod+Shift+Comma" = "window-consume-from-left"
+"Mod+Shift+Period" = "window-consume-from-right"
+
+# Workspaces: each display has its own, created as you fill them.
+"Mod+Page_Up" = "workspace-previous"
+"Mod+Page_Down" = "workspace-next"
+"Mod+U" = "workspace-previous"
+"Mod+D" = "workspace-next"
+"Mod+Shift+U" = "window-move-to-workspace-previous"
+"Mod+Shift+D" = "window-move-to-workspace-next"
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
+
+# Window rules combine in order; later values win. app_id is the bundle identifier and both patterns are regular
+# expressions. `belinda windows` prints the identifiers of open windows.
+[[window_rule]]
+match.app_id = "^com[.]apple[.](systempreferences|calculator|ActivityMonitor)$"
+default_floating = true
+
+[[window_rule]]
+match.title = "^(Picture-in-Picture|Picture in Picture)$"
+manage = false
+
+# [[window_rule]]
+# match.app_id = "^com[.]apple[.]Safari$"
+# default_scrolling_extent = 0.667
+# default_workspace = 2

@@ -1,0 +1,92 @@
+use belinda::action::ACTIONS;
+use belinda::config::{Config, EXAMPLE};
+use belinda::ipc;
+use std::process::ExitCode;
+
+const HELP: &str = "\
+Belinda, a scrolling window manager for macOS
+
+Usage:
+  belinda                          Run the window manager
+  belinda msg <action> [argument]  Run an action in the running instance
+  belinda windows [--json]         List windows by display, workspace and column
+  belinda actions                  List every action
+  belinda config validate [file]   Check the configuration
+  belinda config example           Print the default configuration
+  belinda config path              Print where the configuration is read from
+";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match run(&words) {
+        Ok(output) => {
+            print!("{output}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("belinda: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(words: &[&str]) -> Result<String, String> {
+    Ok(match words {
+        [] => return manage(),
+        ["msg", action @ ..] if !action.is_empty() => ipc::request(&format!("msg {}", action.join(" ")))?,
+        ["windows", "--json"] => ipc::request("windows")?,
+        ["windows"] => list(&ipc::request("windows")?)?,
+        ["actions"] => {
+            ACTIONS.iter().map(|(name, arg, about)| format!("{:<48} {about}\n", format!("{name} {arg}"))).collect()
+        }
+        ["config", "validate"] => {
+            Config::load()?;
+            "The configuration is valid.\n".into()
+        }
+        ["config", "validate", file] => {
+            let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+            Config::parse(&text).map_err(|e| format!("{file}: {e}"))?;
+            "The configuration is valid.\n".into()
+        }
+        ["config", "example"] => EXAMPLE.into(),
+        ["config", "path"] => format!("{}\n", Config::path().display()),
+        ["--help" | "-h" | "help"] => HELP.into(),
+        ["--version" | "-V"] => format!("belinda {}\n", env!("CARGO_PKG_VERSION")),
+        _ => return Err(format!("unknown arguments: {}\n\n{HELP}", words.join(" "))),
+    })
+}
+
+/// A readable version of the state.
+fn list(json: &str) -> Result<String, String> {
+    let state: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    let many = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
+    for monitor in many(&state) {
+        out += &format!("Display {}\n", monitor["display"].as_str().unwrap_or("?"));
+        for workspace in many(&monitor["workspaces"]) {
+            let active = if workspace["active"] == true { " (active)" } else { "" };
+            out += &format!("  Workspace {}{active}\n", workspace["index"]);
+            for w in many(&workspace["windows"]) {
+                let place = match (&w["column"], &w["row"]) {
+                    (serde_json::Value::Null, _) => "floating".to_string(),
+                    (column, row) => format!("{column}.{row}"),
+                };
+                let mark = if w["focused"] == true { '*' } else { ' ' };
+                let (app, title) = (w["app_id"].as_str().unwrap_or(""), w["title"].as_str().unwrap_or(""));
+                out += &format!("  {mark} {place:<8} {:<8} {app}  {title}\n", w["id"].to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(target_os = "macos")]
+fn manage() -> Result<String, String> {
+    belinda::mac::run().map(|()| String::new())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn manage() -> Result<String, String> {
+    Err("the window manager only runs on macOS".into())
+}

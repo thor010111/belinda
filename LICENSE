@@ -19,3 +19,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+The scrolling layout (src/strip.rs) and swipe physics (src/swipe.rs) are ported
+from Umbriel, https://github.com/noctalia-dev/umbriel, under its MIT License:
+
+Copyright (c) 2026 Umbriel Authors
+
+The permission notice above applies to those portions as well.
