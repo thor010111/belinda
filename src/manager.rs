@@ -106,6 +106,8 @@ const FOCUS_ECHO: f64 = 0.35;
 const FOCUS_GUARD: f64 = 0.4;
 /// Frame changes this soon after a placement are its echo.
 const FRAME_ECHO: f64 = 0.15;
+/// How close the strip gets to its place before the window a swipe went to is focused, in points.
+const ARRIVED: f64 = 24.0;
 const REASSERT_LIMIT: u32 = 3;
 /// macOS reports the focus of a new window a moment after the window. Until then, it has not found its place yet.
 const ARRIVAL: f64 = 0.5;
@@ -229,6 +231,9 @@ pub struct Manager {
     pending_focus: VecDeque<(WindowId, f64)>,
     /// A focus change that arrived meanwhile, adopted if our request is never confirmed.
     unclaimed_focus: Option<WindowId>,
+    /// A swipe moved focus, but macOS has not been asked yet. Heavy applications stand still for a tenth of a second
+    /// when they are activated, so this waits until the strip has all but arrived.
+    focus_waits: bool,
     guard_until: f64,
     /// A window in native fullscreen that has keyboard focus, on a Space of its own.
     away: Option<WindowId>,
@@ -252,6 +257,7 @@ impl Manager {
             effects: Vec::new(),
             pending_focus: VecDeque::new(),
             unclaimed_focus: None,
+            focus_waits: false,
             guard_until: 0.0,
             away: None,
             mouse_down: false,
@@ -275,6 +281,7 @@ impl Manager {
         } else if !self.monitors.is_empty() {
             self.dispatch(event);
         }
+        self.catch_up_focus();
         self.place_windows();
         std::mem::take(&mut self.effects)
     }
@@ -288,6 +295,7 @@ impl Manager {
                 self.adopt_focus(id);
             }
         }
+        self.catch_up_focus();
         self.place_windows();
         std::mem::take(&mut self.effects)
     }
@@ -341,6 +349,7 @@ impl Manager {
                 // Whatever gets focus from here on is the user's doing.
                 self.pending_focus.clear();
                 self.unclaimed_focus = None;
+                self.focus_waits = false;
                 self.guard_until = 0.0;
             }
             Event::MouseUp { x, y } => self.mouse_up(x, y),
@@ -741,6 +750,7 @@ impl Manager {
     /// Asks macOS to focus whatever the active workspace has focused.
     fn request_focus(&mut self) {
         self.away = None;
+        self.focus_waits = false;
         match self.workspace().focus {
             Some(id) => {
                 self.touch(id);
@@ -752,6 +762,18 @@ impl Manager {
                 self.pending_focus.clear();
                 self.effects.push(Effect::FocusNone);
             }
+        }
+    }
+
+    /// Makes up for the focus request a swipe put off, once the strip is nearly where it is going.
+    fn catch_up_focus(&mut self) {
+        if !self.focus_waits || self.swipe.is_some() || self.monitors.is_empty() {
+            return;
+        }
+        let m = self.focused_monitor;
+        let left = self.presented_scroll(m) - self.workspace().strip.scroll();
+        if left.abs() < ARRIVED {
+            self.request_focus();
         }
     }
 
@@ -794,6 +816,7 @@ impl Manager {
         }
         if self.find(id).is_none() {
             self.away = self.windows.contains_key(&id).then_some(id);
+            self.focus_waits = false;
             return;
         }
         self.away = None;
@@ -812,6 +835,7 @@ impl Manager {
 
     /// Focus changed outside our control: a click, the app switcher, the Dock, or the application itself.
     fn adopt_focus(&mut self, id: WindowId) {
+        self.focus_waits = false;
         if self.focused() == Some(id) || self.find(id).is_none() {
             return;
         }
@@ -1566,7 +1590,8 @@ impl Manager {
             workspace.strip.reevaluate(column, &v);
         } else {
             self.select(id, None, true);
-            self.request_focus();
+            self.away = None;
+            self.focus_waits = true;
         }
         self.arrange(How::Fling { monitor: m, velocity });
     }

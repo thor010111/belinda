@@ -509,3 +509,52 @@ fn catching_a_moving_strip_does_not_jump() {
         assert!((mac.x(id) - x).abs() < 24.0, "window {id} jumped from {x} to {}", mac.x(id));
     }
 }
+
+fn focus_requests(mac: &Mac) -> Vec<u32> {
+    mac.log.iter().filter_map(|e| if let Effect::Focus(id) = e { Some(*id) } else { None }).collect()
+}
+
+#[test]
+fn a_swipe_asks_for_focus_once_the_strip_has_all_but_arrived() {
+    let mut mac = Mac::new("");
+    mac.open(1..=6);
+    mac.log.clear();
+    swipe(&mut mac, 3000.0, 0.3);
+    assert_eq!(focus_requests(&mac), Vec::<u32>::new(), "activating an application now would make its windows stall");
+    while focus_requests(&mac).is_empty() {
+        mac.run(1.0 / 120.0);
+        assert!(mac.manager.next_tick().is_some(), "came to rest without asking for focus");
+    }
+    assert!((mac.x(1) - LEFT).abs() < 25.0);
+    mac.settle();
+    assert_eq!(focus_requests(&mac), [1]);
+}
+
+#[test]
+fn focus_does_not_move_in_the_middle_of_the_next_swipe() {
+    let mut mac = Mac::new("");
+    mac.open(1..=6);
+    mac.log.clear();
+    swipe(&mut mac, 900.0, 0.3);
+    mac.send(Event::SwipeBegin { x: 500.0, y: 500.0 });
+    mac.run(1.0);
+    assert_eq!(focus_requests(&mac), Vec::<u32>::new());
+    mac.send(Event::SwipeEnd { cancelled: false });
+    mac.settle();
+    assert_eq!(focus_requests(&mac).len(), 1);
+    assert_eq!(mac.manager.focused(), mac.focused);
+}
+
+#[test]
+fn a_click_right_after_a_swipe_wins() {
+    let mut mac = Mac::new("");
+    mac.open(1..=6);
+    mac.log.clear();
+    swipe(&mut mac, 3000.0, 0.3);
+    mac.send(Event::MouseDown);
+    mac.user_focus(2);
+    mac.send(Event::MouseUp { x: 1000.0, y: 400.0 });
+    mac.settle();
+    assert_eq!(focus_requests(&mac), Vec::<u32>::new());
+    assert_eq!((mac.focused, mac.manager.focused()), (Some(2), Some(2)));
+}
