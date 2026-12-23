@@ -8,6 +8,7 @@ Belinda, a scrolling window manager for macOS
 
 Usage:
   belinda                          Run the window manager
+  belinda settings                 Open the settings window
   belinda msg <action> [argument]  Run an action in the running instance
   belinda windows [--json]         List windows by display, workspace and column
   belinda actions                  List every action
@@ -34,6 +35,7 @@ fn main() -> ExitCode {
 fn run(words: &[&str]) -> Result<String, String> {
     Ok(match words {
         [] => return manage(),
+        ["settings"] => return settings(),
         ["msg", action @ ..] if !action.is_empty() => ipc::request(&format!("msg {}", action.join(" ")))?,
         ["windows", "--json"] => ipc::request("windows")?,
         ["windows"] => list(&ipc::request("windows")?)?,
@@ -84,6 +86,16 @@ fn list(json: &str) -> Result<String, String> {
 #[cfg(target_os = "macos")]
 fn manage() -> Result<String, String> {
     belinda::mac::run().map(|()| String::new())
+}
+
+#[cfg(target_os = "macos")]
+fn settings() -> Result<String, String> {
+    belinda::mac::open_settings().map(|()| String::new())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn settings() -> Result<String, String> {
+    manage()
 }
 
 #[cfg(not(target_os = "macos"))]

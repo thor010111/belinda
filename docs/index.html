@@ -29,7 +29,7 @@
 <li><a href="#install">Install</a></li><li><a href="#macos">macOS settings</a></li><li><a href="#use">Shortcuts</a></li><li><a href="#configure">Configure</a></li><li><a href="#command-line">Command line</a></li><li><a href="#actions">Actions</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#limits">Limits</a></li><li><a href="#develop">Develop</a></li>
 </ul></nav>
 <main>
-<p class="status"><strong>Belinda is at an early stage.</strong> Its layout, focus and swipe logic is tested against a simulated desktop. How it behaves with real applications is untested.</p>
+<p class="status"><strong>Belinda is at an early stage.</strong> It runs on a Mac with real applications, but has not been tried with many of them. Its layout, focus and swipe logic is tested against a simulated desktop.</p>
 
 <section id="install"><h2>Install</h2>
 <p>There is no download yet, so you build Belinda yourself. You need macOS 13 or later, Rust 1.88 or later from <a href="https://rustup.rs">rustup.rs</a>, and the Xcode command line tools (<code>xcode-select --install</code>).</p>
@@ -56,7 +56,7 @@ open /Applications/Belinda.app</code></pre>
 </ul></section>
 
 <section id="use"><h2>Shortcuts</h2>
-<p>Mod is <kbd>Ctrl+Option</kbd> unless you <a href="#configure">change it</a>.</p>
+<p>These are the defaults. Mod is <kbd>Ctrl+Option</kbd>. You can change all of them in the <a href="#configure">settings window</a>.</p>
 <h3>Focus and movement</h3><div class="scroll"><table><thead><tr><th>Input</th><th>Does</th></tr></thead><tbody>
 <tr><td>Three-finger swipe sideways, or Mod and two-finger scroll</td><td>Scroll the strip</td></tr>
 <tr><td><kbd>Mod+Arrows</kbd> or <kbd>Mod+H J K L</kbd></td><td>Move focus</td></tr>
@@ -95,7 +95,15 @@ open /Applications/Belinda.app</code></pre>
 </section>
 
 <section id="configure"><h2>Configure</h2>
-<p>Belinda works without a configuration file. To change something, start from the defaults:</p>
+<p>Choose <strong>Settings…</strong> from Belinda’s menu bar item. Changes take effect at once.</p>
+<ul>
+<li><strong>General, Layout and Trackpad</strong> have the animation, gaps, window widths, centering and swipes.</li>
+<li><strong>Shortcuts</strong> lists every action. Click a shortcut and press the new keys; Escape cancels. The plus button gives an action another shortcut, the minus button removes one. If the keys are taken, Belinda asks before it replaces anything. The Mod keys at the top change all shortcuts that use them.</li>
+<li><strong>Applications</strong> decides how the windows of an application open: tiled, floating or left alone, on which workspace and how wide.</li>
+</ul>
+<h3>Configuration file</h3>
+<p>The window keeps everything in <code>~/.config/belinda/config.toml</code>. It changes only the lines it has to, so your comments stay. You can edit the file by hand too. Shortcuts for the scroll wheel, for commands other than opening an application, and window rules with patterns can only be added there.</p>
+<p>Belinda works without the file. To start from one with all defaults:</p>
 <pre><code>mkdir -p ~/.config/belinda
 belinda config example &gt; ~/.config/belinda/config.toml</code></pre>
 <p>The file reloads when you save it. If it contains a mistake, Belinda shows a notification and keeps the previous configuration. Unknown settings count as mistakes, so typos surface. If <code>XDG_CONFIG_HOME</code> is set, the file belongs in <code>belinda/config.toml</code> there.</p>
@@ -148,6 +156,7 @@ default_workspace = 2</code></pre>
 <section id="command-line"><h2>Command line</h2>
 <div class="scroll"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
 <tr><td><code>belinda</code></td><td>Run the window manager</td></tr>
+<tr><td><code>belinda settings</code></td><td>Open the settings window, even if Belinda is not running</td></tr>
 <tr><td><code>belinda msg &lt;action&gt; [argument]</code></td><td>Run an action in the running instance</td></tr>
 <tr><td><code>belinda windows [--json]</code></td><td>List windows by display, workspace and column</td></tr>
 <tr><td><code>belinda actions</code></td><td>List every action</td></tr>
@@ -242,6 +251,7 @@ belinda windows --json</code></pre>
 <tr><td><code>column-move-to-output-right</code></td><td>Move the column to the display to the right</td></tr>
 <tr><td><code>column-move-to-output-up</code></td><td>Move the column to the display above</td></tr>
 <tr><td><code>column-move-to-output-down</code></td><td>Move the column to the display below</td></tr>
+<tr><td><code>settings-open</code></td><td>Open the settings window</td></tr>
 <tr><td><code>config-reload</code></td><td>Reload the configuration file</td></tr>
 <tr><td><code>session-quit</code></td><td>Quit Belinda and bring every window back on screen</td></tr>
 </tbody></table></div>
@@ -264,7 +274,7 @@ belinda windows --json</code></pre>
 <section id="limits"><h2>Limits</h2>
 <ul>
 <li>macOS does not let windows leave the screen entirely. Columns scrolled out of view keep a 5-point sliver at the edge, and windows on other workspaces one point in a corner.</li>
-<li>Every application moves its own windows, so slow ones lag behind the animation.</li>
+<li>Every application moves its own windows, so slow ones can lag behind the animation. Before macOS 14, the animation is not synchronized with the display.</li>
 <li>Belinda needs no changes to System Integrity Protection. It does use one private function, <code>_AXUIElementGetWindow</code>, so it cannot go in the App Store.</li>
 </ul>
 <p>Belinda is modelled on <a href="https://github.com/noctalia-dev/umbriel">Umbriel</a>, a Wayland compositor. Not carried over: the dwindle, master and stacking layouts, vertical strips, tab groups, overview, scratchpad, pinned windows, borders, blur and shadows, focus follows mouse, and workspace slide animations.</p>
@@ -274,6 +284,7 @@ belinda windows --json</code></pre>
 <ul>
 <li><code>src/manager.rs</code> turns events into effects and knows nothing about macOS.</li>
 <li><code>src/strip.rs</code> is the scrolling layout, <code>src/swipe.rs</code> the swipe physics.</li>
+<li><code>src/settings.rs</code> edits the configuration file for the settings window.</li>
 <li><code>src/mac/</code> connects them to the system.</li>
 </ul>
 <p>The tests run on any platform. The last two commands run the random test for longer, and check the macOS code from Linux.</p>

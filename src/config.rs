@@ -59,6 +59,11 @@ pub struct Rule {
 }
 
 impl Rule {
+    /// The patterns for the bundle identifier and the title.
+    pub fn patterns(&self) -> (Option<&str>, Option<&str>) {
+        (self.app_id.as_ref().map(Regex::as_str), self.title.as_ref().map(Regex::as_str))
+    }
+
     pub fn matches(&self, app_id: &str, title: &str) -> bool {
         self.app_id.as_ref().is_none_or(|r| r.is_match(app_id)) && self.title.as_ref().is_none_or(|r| r.is_match(title))
     }

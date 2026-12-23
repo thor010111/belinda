@@ -1,4 +1,5 @@
-# Belinda configuration. Copy to ~/.config/belinda/config.toml; it reloads when saved.
+# Belinda configuration. The settings window (menu bar item > Settings…) changes this file and keeps your comments.
+# To edit it by hand, copy it to ~/.config/belinda/config.toml; it reloads when saved.
 # Check edits with `belinda config validate`. The values below are the defaults.
 
 [input]

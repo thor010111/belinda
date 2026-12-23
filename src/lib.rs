@@ -10,6 +10,7 @@ pub mod geometry;
 pub mod ipc;
 pub mod keys;
 pub mod manager;
+pub mod settings;
 pub mod strip;
 pub mod swipe;
 

@@ -6,9 +6,8 @@ Windows sit side by side in columns on a strip that is wider than the display. O
 others; the strip scrolls to whatever has focus. Umbriel is a Wayland compositor and cannot run on macOS, so this is a
 new program with a port of its scrolling layout. (Belinda, like Umbriel, is a moon of Uranus.)
 
-> **Status: not yet run on a Mac.** It was written on Linux. The layout, focus and swipe logic is tested against a
-> simulated desktop, and the macOS code passes the compiler's checks for Apple Silicon and Intel. How it behaves with
-> real applications is untested.
+> **Status: early.** Belinda runs on a Mac with real applications, but has not been tried with many of them. The layout,
+> focus and swipe logic is tested against a simulated desktop.
 
 **[Documentation](https://thor010111.github.io/belinda/)**
 
@@ -26,7 +25,8 @@ open /Applications/Belinda.app
 
 macOS asks for the Accessibility permission; allow Belinda under System Settings > Privacy & Security > Accessibility.
 Belinda waits and starts as soon as it is allowed. Its menu bar item shows a warning triangle while waiting, then the
-current workspace and how many the focused display has, such as 2/3. It also quits Belinda. For the command line:
+current workspace and how many the focused display has, such as 2/3. Its menu opens the settings and quits Belinda. For
+the command line:
 
 ```sh
 sudo ln -s /Applications/Belinda.app/Contents/MacOS/belinda /usr/local/bin/belinda
@@ -68,22 +68,31 @@ Mod is **Ctrl+Option**.
 
 ## Configure
 
+Choose **Settings…** from the menu bar item. The window has the animation, layout and trackpad settings, every shortcut,
+and how the windows of single applications open. Changes take effect at once. To change a shortcut, click it and press
+the new keys.
+
+Everything is kept in `~/.config/belinda/config.toml`, which you can also edit by hand. The window changes only the lines
+it has to, so your comments stay. To start from a file with all defaults:
+
 ```sh
 mkdir -p ~/.config/belinda
 belinda config example > ~/.config/belinda/config.toml
 ```
 
 The file reloads when saved; with a mistake in it, the previous configuration stays. [config.example.toml](config.example.toml)
-documents everything, including window rules.
+documents everything. Shortcuts for the scroll wheel, for commands other than opening an application, and window rules
+with patterns can only be added there.
 
 `belinda actions` lists what can be bound. Scripts can run the same actions: `belinda msg window-focus-right`.
-`belinda windows` shows the current layout, `--json` for scripts.
+`belinda windows` shows the current layout, `--json` for scripts. `belinda settings` opens the settings window.
 
 ## Limits
 
 - macOS does not let windows leave the screen entirely. Columns scrolled out of view keep a 5-point sliver at the edge,
   and windows on other workspaces one point in a corner.
-- Every application moves its own windows, so slow ones lag behind the animation.
+- Every application moves its own windows, so slow ones can lag behind the animation. Before macOS 14, the animation is
+  not synchronized with the display.
 - If Belinda is killed, windows stay where they were parked. Start it again to get them back.
 - It needs no changes to System Integrity Protection, but does use one private function (`_AXUIElementGetWindow`), so it
   cannot go in the App Store.
@@ -94,7 +103,8 @@ scratchpad, pinned windows, borders, blur and shadows, focus follows mouse, and 
 ## Develop
 
 `src/manager.rs` turns events into effects and knows nothing about macOS; `src/strip.rs` is the scrolling layout.
-`src/mac/` connects them to the system. The tests run anywhere, and `cargo check --target aarch64-apple-darwin` checks
-the macOS code from Linux. `BELINDA_SEEDS=40000 cargo test --release` runs the random test for longer.
+`src/settings.rs` edits the configuration file for the settings window. `src/mac/` connects them to the system. The
+tests run anywhere, and `cargo check --target aarch64-apple-darwin` checks the macOS code from Linux.
+`BELINDA_SEEDS=40000 cargo test --release` runs the random test for longer.
 
 MIT licensed. The scrolling layout and swipe physics are ported from Umbriel; see [LICENSE](LICENSE).

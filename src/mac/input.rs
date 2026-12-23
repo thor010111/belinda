@@ -2,14 +2,15 @@
 //!
 //! The tap sits in front of all input, so the callback only looks things up and queues events.
 
-use super::emit;
+use super::{emit, on_main, settings};
 use crate::action::Action;
 use crate::config::{Bind, Config, Gestures};
 use crate::geometry::Rect;
 use crate::keys::{Key, Mods};
 use crate::manager::Event;
 use crate::swipe::UNITS_PER_VIEWPORT;
-use objc2_app_kit::{NSEvent, NSEventPhase, NSEventType, NSTouchPhase};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventPhase, NSEventType, NSTouchPhase};
 use objc2_core_foundation::{CFData, CFMachPort, CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy,
@@ -48,6 +49,8 @@ struct Input {
     fingers: Option<(f64, f64)>,
     /// Drop the momentum that follows a scroll we took.
     swallow_momentum: bool,
+    /// The settings window waits for a shortcut to be typed.
+    recording: bool,
 }
 
 thread_local! {
@@ -66,6 +69,7 @@ pub fn start(config: &Config, displays: Vec<Rect>) -> Result<(), String> {
         swiping: None,
         fingers: None,
         swallow_momentum: false,
+        recording: false,
     };
     input.configure(config);
     let types =
@@ -98,6 +102,15 @@ pub fn configure(config: &Config) {
     INPUT.with_borrow_mut(|input| {
         if let Some(input) = input {
             input.configure(config);
+        }
+    });
+}
+
+/// Hands key presses to the settings window. Here, because shortcuts that Belinda or macOS already use never get there.
+pub fn record(on: bool) {
+    INPUT.with_borrow_mut(|input| {
+        if let Some(input) = input {
+            input.recording = on;
         }
     });
 }
@@ -184,6 +197,14 @@ impl Input {
 
     fn key(&self, event: &CGEvent) -> bool {
         let code = field(event, CGEventField::KeyboardEventKeycode) as u16;
+        // Never while another application is in front: that would leave it without a keyboard.
+        if self.recording && MainThreadMarker::new().is_some_and(|m| NSApplication::sharedApplication(m).isActive()) {
+            if field(event, CGEventField::KeyboardEventAutorepeat) == 0 {
+                let mods = mods(event);
+                on_main(move |mtm| settings::typed(mods, code, mtm));
+            }
+            return true;
+        }
         let Some(bind) = self.keys.get(&(mods(event), code)) else { return false };
         if bind.repeat || field(event, CGEventField::KeyboardEventAutorepeat) == 0 {
             emit(Event::Action(bind.action.clone()));
@@ -334,7 +355,7 @@ unsafe extern "C" {
 }
 
 /// What every key types on its own, on the active keyboard layout. Main thread only.
-fn keyboard_layout() -> HashMap<char, u16> {
+pub fn keyboard_layout() -> HashMap<char, u16> {
     const ACTION_DISPLAY: u16 = 3;
     const NO_DEAD_KEYS: u32 = 1;
     let mut keys = HashMap::new();

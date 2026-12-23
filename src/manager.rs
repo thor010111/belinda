@@ -97,6 +97,7 @@ pub enum Effect {
     ToggleFullscreen(WindowId),
     Spawn(String),
     ReloadConfig,
+    OpenSettings,
     Quit,
 }
 
@@ -883,6 +884,7 @@ impl Manager {
         match action {
             Action::Spawn(command) => self.effects.push(Effect::Spawn(command)),
             Action::ConfigReload => self.effects.push(Effect::ReloadConfig),
+            Action::SettingsOpen => self.effects.push(Effect::OpenSettings),
             Action::Quit => self.effects.push(Effect::Quit),
             Action::WorkspaceSwitch(target) => self.switch_workspace(target),
             Action::WorkspaceLast => {

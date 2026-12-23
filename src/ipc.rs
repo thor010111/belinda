@@ -26,10 +26,15 @@ pub fn request(text: &str) -> Result<String, String> {
     }
 }
 
+/// Whether an instance is there to answer requests.
+pub fn running() -> bool {
+    UnixStream::connect(socket_path()).is_ok()
+}
+
 /// Answers requests on a background thread. Fails when another instance is already running.
 pub fn serve(answer: impl Fn(&str) -> Result<String, String> + Send + 'static) -> Result<(), String> {
     let path = socket_path();
-    if UnixStream::connect(&path).is_ok() {
+    if running() {
         return Err("Belinda is already running".into());
     }
     // Left behind by an instance that crashed.
