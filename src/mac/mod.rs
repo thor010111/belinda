@@ -6,6 +6,7 @@
 mod app;
 mod ax;
 mod input;
+mod menu;
 
 use crate::action::Action;
 use crate::config::Config;
@@ -70,6 +71,10 @@ fn emit(event: Event) {
 }
 
 fn handle(event: Event, mtm: MainThreadMarker) {
+    // Still waiting for the permission: there is no manager yet to turn this into an effect.
+    if matches!(event, Event::Action(Action::Quit)) && !managing() {
+        quit();
+    }
     let effects = RUNTIME.with_borrow_mut(|runtime| {
         let Some(runtime) = runtime else { return Vec::new() };
         match &event {
@@ -85,6 +90,11 @@ fn handle(event: Event, mtm: MainThreadMarker) {
         runtime.manager.handle(event, now)
     });
     perform(effects, mtm);
+}
+
+/// Whether the permission was given and windows are being managed.
+fn managing() -> bool {
+    RUNTIME.with_borrow(|runtime| runtime.is_some())
 }
 
 fn tick(mtm: MainThreadMarker) {
@@ -183,7 +193,8 @@ fn reload(mtm: MainThreadMarker) {
     }
 }
 
-fn quit() {
+fn quit() -> ! {
+    let managing = managing();
     let effects = RUNTIME.with_borrow_mut(|r| r.as_mut().map(|r| r.manager.release())).unwrap_or_default();
     for effect in effects {
         if let Effect::Place { id, frame, resize, settled } = effect {
@@ -192,7 +203,9 @@ fn quit() {
     }
     let _ = std::fs::remove_file(ipc::socket_path());
     // Give the application threads time to bring their windows back.
-    std::thread::sleep(Duration::from_millis(500));
+    if managing {
+        std::thread::sleep(Duration::from_millis(500));
+    }
     std::process::exit(0);
 }
 
@@ -350,22 +363,26 @@ fn observe_everything() {
 
 // ---- Startup ----------------------------------------------------------------------------------------------------------
 
-/// Waits for the Accessibility permission, which macOS asks the user for.
-fn wait_for_permission() {
-    let trusted = |ask: bool| {
-        // SAFETY: the key is a framework constant and the value a boolean, as documented.
-        unsafe {
-            let key: &CFType = kAXTrustedCheckOptionPrompt.as_ref();
-            let options = CFDictionary::<CFType, CFType>::from_slices(&[key], &[CFBoolean::new(ask).as_ref()]);
-            AXIsProcessTrustedWithOptions(Some(options.as_opaque()))
-        }
-    };
-    if trusted(true) {
+/// Whether Belinda has the Accessibility permission. With `ask`, macOS asks the user for it if not.
+fn trusted(ask: bool) -> bool {
+    // SAFETY: the key is a framework constant and the value a boolean, as documented.
+    unsafe {
+        let key: &CFType = kAXTrustedCheckOptionPrompt.as_ref();
+        let options = CFDictionary::<CFType, CFType>::from_slices(&[key], &[CFBoolean::new(ask).as_ref()]);
+        AXIsProcessTrustedWithOptions(Some(options.as_opaque()))
+    }
+}
+
+/// Starts managing once the permission is there. The main thread stays free meanwhile, so that quitting works.
+fn start_when_trusted(mtm: MainThreadMarker) {
+    if !trusted(false) {
+        after(Duration::from_secs(1), || on_main(start_when_trusted));
         return;
     }
-    eprintln!("belinda: allow Belinda in System Settings > Privacy & Security > Accessibility; waiting");
-    while !trusted(false) {
-        std::thread::sleep(Duration::from_secs(1));
+    if let Err(e) = start(mtm) {
+        complain(&e);
+        let _ = std::fs::remove_file(ipc::socket_path());
+        std::process::exit(1);
     }
 }
 
@@ -405,36 +422,53 @@ fn watch_config() {
     });
 }
 
+const WAITING: &str = "Belinda is waiting for the Accessibility permission";
+
 fn answer(request: &str) -> Result<String, String> {
     let (reply, wait) = mpsc::channel();
     match request.split_once(' ').unwrap_or((request, "")) {
         ("msg", action) => {
             let action = Action::parse(action)?;
             on_main(move |mtm| {
+                if !managing() && !matches!(action, Action::Quit) {
+                    let _ = reply.send(Err(WAITING.to_string()));
+                    return;
+                }
                 // Before acting on it: quitting does not come back.
-                let _ = reply.send(String::new());
+                let _ = reply.send(Ok(String::new()));
                 handle(Event::Action(action), mtm);
             });
         }
         ("windows", _) => on_main(move |_| {
-            let state = RUNTIME.with_borrow(|r| r.as_ref().map(|r| r.manager.describe())).unwrap_or_default();
-            let _ = reply.send(format!("{state}\n"));
+            let state = RUNTIME.with_borrow(|r| r.as_ref().map(|r| r.manager.describe()));
+            let _ = reply.send(state.map(|s| format!("{s}\n")).ok_or_else(|| WAITING.to_string()));
         }),
         _ => return Err(format!("unknown request `{request}`")),
     }
-    wait.recv_timeout(Duration::from_secs(4)).map_err(|_| "the main thread did not answer".to_string())
+    wait.recv_timeout(Duration::from_secs(4)).map_err(|_| "the main thread did not answer".to_string())?
 }
 
 /// Runs the window manager. Returns only when it cannot start.
 pub fn run() -> Result<(), String> {
     let mtm = MainThreadMarker::new().ok_or("must start on the main thread")?;
     quit_on_signals();
-    wait_for_permission();
     // First, so that a second instance stops here.
     ipc::serve(answer)?;
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    if trusted(true) {
+        start(mtm)?;
+    } else {
+        menu::show(menu::Status::NeedsPermission, mtm);
+        complain("Allow Belinda in System Settings > Privacy & Security > Accessibility. It starts by itself then.");
+        start_when_trusted(mtm);
+    }
+    app.run();
+    Ok(())
+}
 
+/// Starts managing windows. Needs the Accessibility permission.
+fn start(mtm: MainThreadMarker) -> Result<(), String> {
     let config = Config::load().unwrap_or_else(|e| {
         complain(&format!("Using the default configuration. {e}"));
         Config::default()
@@ -458,6 +492,6 @@ pub fn run() -> Result<(), String> {
         }
     }
     watch_config();
-    app.run();
+    menu::show(menu::Status::Running, mtm);
     Ok(())
 }
