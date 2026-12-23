@@ -7,6 +7,8 @@ mod app;
 mod ax;
 mod input;
 mod menu;
+mod settings;
+mod spawn;
 mod ticker;
 
 use crate::action::Action;
@@ -96,6 +98,9 @@ fn handle(event: Event, mtm: MainThreadMarker) {
     if matches!(event, Event::Action(Action::Quit)) && !managing() {
         quit();
     }
+    if matches!(event, Event::Action(Action::SettingsOpen)) && !managing() {
+        return settings::open(mtm);
+    }
     let effects = RUNTIME.with_borrow_mut(|runtime| {
         let Some(runtime) = runtime else { return Vec::new() };
         match &event {
@@ -151,8 +156,9 @@ fn perform(effects: Vec<Effect>, mtm: MainThreadMarker) {
                 #[allow(deprecated)] // The replacement needs macOS 14 and may be declined.
                 NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
             }
-            Effect::Spawn(command) => spawn(&command),
+            Effect::Spawn(command) => run_command(&command),
             Effect::ReloadConfig => reload(mtm),
+            Effect::OpenSettings => settings::open(mtm),
             Effect::Quit => quit(),
         }
     }
@@ -187,11 +193,10 @@ fn schedule() {
     });
 }
 
-fn spawn(command: &str) {
-    let child = std::process::Command::new("/bin/sh").args(["-c", command]).stdin(std::process::Stdio::null()).spawn();
-    match child {
+fn run_command(command: &str) {
+    match spawn::shell(command) {
         // Collect the exit status, or finished commands pile up as zombies.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Ok(pid) => drop(std::thread::spawn(move || spawn::wait(pid))),
         Err(e) => eprintln!("belinda: spawn {command}: {e}"),
     }
 }
@@ -217,6 +222,7 @@ fn reload(mtm: MainThreadMarker) {
         }
         Err(e) => complain(&format!("Keeping the previous configuration. {e}")),
     }
+    settings::refresh(mtm);
 }
 
 fn quit() -> ! {
@@ -451,7 +457,7 @@ fn answer(request: &str) -> Result<String, String> {
         ("msg", action) => {
             let action = Action::parse(action)?;
             on_main(move |mtm| {
-                if !managing() && !matches!(action, Action::Quit) {
+                if !managing() && !matches!(action, Action::Quit | Action::SettingsOpen) {
                     let _ = reply.send(Err(WAITING.to_string()));
                     return;
                 }
@@ -484,6 +490,19 @@ pub fn run() -> Result<(), String> {
         complain("Allow Belinda in System Settings > Privacy & Security > Accessibility. It starts by itself then.");
         start_when_trusted(mtm);
     }
+    app.run();
+    Ok(())
+}
+
+/// Opens the settings window of the running instance, or on its own when there is none.
+pub fn open_settings() -> Result<(), String> {
+    if ipc::running() {
+        return ipc::request("msg settings-open").map(drop);
+    }
+    let mtm = MainThreadMarker::new().ok_or("must start on the main thread")?;
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    settings::open_alone(mtm);
     app.run();
     Ok(())
 }

@@ -64,6 +64,7 @@ pub enum Action {
     ColumnToOutput(Side),
 
     ConfigReload,
+    SettingsOpen,
     Quit,
 }
 
@@ -144,6 +145,7 @@ pub const ACTIONS: &[(&str, &str, &str)] = &[
     ("column-move-to-output-right", "", "Move the column to the display to the right"),
     ("column-move-to-output-up", "", "Move the column to the display above"),
     ("column-move-to-output-down", "", "Move the column to the display below"),
+    ("settings-open", "", "Open the settings window"),
     ("config-reload", "", "Reload the configuration file"),
     ("session-quit", "", "Quit Belinda and bring every window back on screen"),
 ];
@@ -247,10 +249,39 @@ impl Action {
             "column-move-to-workspace" => Action::ColumnToWorkspace(index()?),
             "column-move-to-workspace-next" => Action::ColumnToWorkspace(Target::Next),
             "column-move-to-workspace-previous" => Action::ColumnToWorkspace(Target::Previous),
+            "settings-open" => Action::SettingsOpen,
             "config-reload" => Action::ConfigReload,
             "session-quit" => Action::Quit,
             _ => unreachable!("listed action `{name}` is not implemented"),
         })
+    }
+}
+
+/// What an action with its argument does, in words.
+pub fn describe(text: &str) -> String {
+    let (name, arg) = text.trim().split_once(char::is_whitespace).unwrap_or((text.trim(), ""));
+    let arg = arg.trim();
+    let percent = |n: f64| format!("{}%", (n * 1000.0).round() / 10.0);
+    let change = |more: &str, less: &str| {
+        let by = arg.parse::<f64>().unwrap_or(0.0);
+        format!("Make the {} by {}", if by < 0.0 { less } else { more }, percent(by.abs()))
+    };
+    let index = arg.strip_prefix("--index").unwrap_or(arg).trim();
+    match name {
+        "spawn" => match arg.strip_prefix("open -a ") {
+            Some(app) => format!("Open {}", app.trim().trim_matches(['"', '\''])),
+            None => format!("Run “{arg}”"),
+        },
+        "window-focus" => format!("Focus window {arg}"),
+        "window-modify-primary-extent" => change("column wider", "column narrower"),
+        "window-modify-secondary-extent" => change("window taller", "window shorter"),
+        "window-set-primary-extent" => format!("Set the width to {}", percent(arg.parse().unwrap_or(0.0))),
+        "window-set-secondary-extent" => format!("Set the height to {}", percent(arg.parse().unwrap_or(0.0))),
+        "workspace-switch" => format!("Switch to workspace {index}"),
+        "window-move-to-workspace" => format!("Move the window to workspace {index} and follow it"),
+        "window-move-to-workspace-silent" => format!("Move the window to workspace {index} without following"),
+        "column-move-to-workspace" => format!("Move the column to workspace {index} and follow it"),
+        _ => ACTIONS.iter().find(|(n, ..)| *n == name).map_or(text, |(_, _, about)| about).to_string(),
     }
 }
 
@@ -268,6 +299,19 @@ mod tests {
                 _ => " 1",
             };
             Action::parse(&format!("{name}{arg}")).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    #[test]
+    fn describes_arguments() {
+        for (action, expected) in [
+            ("spawn open -a 'Visual Studio Code'", "Open Visual Studio Code"),
+            ("spawn say hi", "Run “say hi”"),
+            ("workspace-switch --index 3", "Switch to workspace 3"),
+            ("window-modify-primary-extent -0.05", "Make the column narrower by 5%"),
+            ("window-close", "Close the focused window"),
+        ] {
+            assert_eq!(describe(action), expected);
         }
     }
 

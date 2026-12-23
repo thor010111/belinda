@@ -1,6 +1,7 @@
-//! The menu bar item: shows the current workspace, or what Belinda is waiting for, and quits it.
+//! The menu bar item: shows the current workspace, or what Belinda is waiting for, opens the settings and
+//! quits it.
 
-use super::handle;
+use super::{handle, settings};
 use crate::action::Action;
 use crate::manager::Event;
 use objc2::rc::Retained;
@@ -32,6 +33,11 @@ define_class!(
         #[unsafe(method(quit:))]
         fn quit(&self, _sender: Option<&AnyObject>) {
             handle(Event::Action(Action::Quit), self.mtm());
+        }
+
+        #[unsafe(method(showSettings:))]
+        fn show_settings(&self, _sender: Option<&AnyObject>) {
+            settings::open(self.mtm());
         }
 
         #[unsafe(method(openSettings:))]
@@ -94,6 +100,9 @@ pub fn show(status: Status, mtm: MainThreadMarker) {
             menu.addItem(&entry(&title, Some(sel!(openSettings:)), target, mtm));
         }
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let settings = entry(&NSString::from_str("Settings…"), Some(sel!(showSettings:)), target, mtm);
+        settings.setKeyEquivalent(&NSString::from_str(","));
+        menu.addItem(&settings);
         menu.addItem(&entry(&NSString::from_str("Quit Belinda"), Some(sel!(quit:)), target, mtm));
         item.setMenu(Some(&menu));
     });

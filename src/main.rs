@@ -8,6 +8,7 @@ Belinda, a scrolling window manager for macOS
 
 Usage:
   belinda                          Run the window manager
+  belinda settings                 Open the settings window
   belinda msg <action> [argument]  Run an action in the running instance
   belinda windows [--json]         List windows by display, workspace and column
   belinda actions                  List every action
@@ -34,6 +35,7 @@ fn main() -> ExitCode {
 fn run(words: &[&str]) -> Result<String, String> {
     Ok(match words {
         [] => return manage(),
+        ["settings"] => return settings(),
         ["msg", action @ ..] if !action.is_empty() => ipc::request(&format!("msg {}", action.join(" ")))?,
         ["windows", "--json"] => ipc::request("windows")?,
         ["windows"] => list(&ipc::request("windows")?)?,
@@ -57,6 +59,11 @@ fn run(words: &[&str]) -> Result<String, String> {
     })
 }
 
+/// Web pages choose their window's title, so keep them from sending commands to the terminal.
+fn printable(text: &serde_json::Value) -> String {
+    text.as_str().unwrap_or("").chars().map(|c| if c.is_control() { '\u{fffd}' } else { c }).collect()
+}
+
 /// A readable version of the state.
 fn list(json: &str) -> Result<String, String> {
     let state: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
@@ -73,7 +80,7 @@ fn list(json: &str) -> Result<String, String> {
                     (column, row) => format!("{column}.{row}"),
                 };
                 let mark = if w["focused"] == true { '*' } else { ' ' };
-                let (app, title) = (w["app_id"].as_str().unwrap_or(""), w["title"].as_str().unwrap_or(""));
+                let (app, title) = (printable(&w["app_id"]), printable(&w["title"]));
                 out += &format!("  {mark} {place:<8} {:<8} {app}  {title}\n", w["id"].to_string());
             }
         }
@@ -86,7 +93,30 @@ fn manage() -> Result<String, String> {
     belinda::mac::run().map(|()| String::new())
 }
 
+#[cfg(target_os = "macos")]
+fn settings() -> Result<String, String> {
+    belinda::mac::open_settings().map(|()| String::new())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn settings() -> Result<String, String> {
+    manage()
+}
+
 #[cfg(not(target_os = "macos"))]
 fn manage() -> Result<String, String> {
     Err("the window manager only runs on macOS".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_cannot_control_the_terminal() {
+        let window = serde_json::json!({ "id": 1, "app_id": "a", "title": "x\u{1b}]0;y\u{7}\u{9b}z\nü" });
+        let state = serde_json::json!([{ "display": "D", "workspaces": [{ "index": 1, "windows": [window] }] }]);
+        let out = list(&state.to_string()).unwrap();
+        assert!(out.lines().count() == 3 && out.contains('ü') && !out.contains(['\u{1b}', '\u{7}', '\u{9b}']));
+    }
 }

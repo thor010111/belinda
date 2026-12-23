@@ -25,6 +25,26 @@ impl Mods {
         })
     }
 
+    pub fn contains(self, other: Mods) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub fn without(self, other: Mods) -> Mods {
+        Mods(self.0 & !other.0)
+    }
+
+    /// As written in the configuration, such as `ctrl+alt`.
+    pub fn name(self) -> String {
+        let names = [(Mods::CTRL, "ctrl"), (Mods::ALT, "alt"), (Mods::SHIFT, "shift"), (Mods::CMD, "cmd")];
+        names.iter().filter(|(m, _)| self.contains(*m)).map(|(_, n)| *n).collect::<Vec<_>>().join("+")
+    }
+
+    /// As macOS shows them in menus, such as `⌃⌥`.
+    pub fn symbols(self) -> String {
+        let symbols = [(Mods::CTRL, '⌃'), (Mods::ALT, '⌥'), (Mods::SHIFT, '⇧'), (Mods::CMD, '⌘')];
+        symbols.iter().filter(|(m, _)| self.contains(*m)).map(|(_, s)| *s).collect()
+    }
+
     /// One or more modifiers, such as `alt` or `ctrl+alt`.
     pub fn parse(text: &str) -> Result<Mods, String> {
         text.split('+').try_fold(Mods::default(), |mods, name| {
@@ -183,6 +203,56 @@ impl Chord {
         };
         Ok(Chord { mods, key })
     }
+
+    /// The chord for a key press. None for keys the configuration has no name for, such as those of the keypad.
+    pub fn pressed(mods: Mods, code: u16, layout: &HashMap<char, u16>) -> Option<Chord> {
+        let key = if NAMED.iter().any(|(_, c)| *c == code) { Key::Code(code) } else { Key::Char(typed(code, layout)?) };
+        Some(Chord { mods, key })
+    }
+
+    /// As written in the configuration, with `Mod` where it applies.
+    pub fn name(self, mod_key: Mods) -> String {
+        let mut parts = Vec::new();
+        let mut rest = self.mods;
+        if mod_key != Mods::default() && rest.contains(mod_key) {
+            parts.push("Mod".to_string());
+            rest = rest.without(mod_key);
+        }
+        for (m, name) in [(Mods::CTRL, "Ctrl"), (Mods::ALT, "Alt"), (Mods::CMD, "Cmd"), (Mods::SHIFT, "Shift")] {
+            if rest.contains(m) {
+                parts.push(name.into());
+            }
+        }
+        parts.push(self.key.name());
+        parts.join("+")
+    }
+
+    /// As macOS shows shortcuts in menus, with what the key types on the active keyboard layout.
+    pub fn symbols(self, layout: &HashMap<char, u16>) -> String {
+        self.mods.symbols() + &self.key.label(layout)
+    }
+
+    /// Whether this can be a shortcut without getting in the way of typing.
+    pub fn usable(self) -> bool {
+        let is_function = |name: &str| name.strip_prefix('f').is_some_and(|n| n.parse::<u8>().is_ok());
+        let function = matches!(self.key, Key::Code(code) if NAMED.iter().any(|(n, c)| *c == code && is_function(n)));
+        function || [Mods::CTRL, Mods::ALT, Mods::CMD].iter().any(|m| self.mods.contains(*m))
+    }
+}
+
+/// What the key at `code` types.
+fn typed(code: u16, layout: &HashMap<char, u16>) -> Option<char> {
+    let own = layout.iter().find(|(_, c)| **c == code).map(|(c, _)| *c);
+    own.or_else(|| US_LAYOUT.iter().find(|(_, c)| *c == code).map(|(c, _)| *c))
+}
+
+/// Capitalizes letters, except those such as ß that become two.
+fn capital(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(u), None) => u,
+        _ => c,
+    }
 }
 
 impl Key {
@@ -196,6 +266,56 @@ impl Key {
             _ => None,
         }
     }
+
+    fn name(self) -> String {
+        let title = |name: &str| name.split('_').map(capitalized).collect::<Vec<_>>().join("_");
+        match self {
+            Key::Char(c) => match SYMBOLS.iter().find(|(_, s)| *s == c) {
+                Some((name, _)) => title(name),
+                None => capital(c).to_string(),
+            },
+            Key::Code(code) => NAMED.iter().find(|(_, c)| *c == code).map(|(n, _)| title(n)).unwrap_or_default(),
+            Key::WheelUp => "WheelUp".into(),
+            Key::WheelDown => "WheelDown".into(),
+            Key::WheelLeft => "WheelLeft".into(),
+            Key::WheelRight => "WheelRight".into(),
+        }
+    }
+
+    fn label(self, layout: &HashMap<char, u16>) -> String {
+        let label = match self {
+            // A character the layout lacks stands for the position it has on a US keyboard.
+            Key::Char(c) => {
+                return capital(self.code(layout).and_then(|code| typed(code, layout)).unwrap_or(c)).to_string();
+            }
+            Key::WheelUp => " Scroll Up",
+            Key::WheelDown => " Scroll Down",
+            Key::WheelLeft => " Scroll Left",
+            Key::WheelRight => " Scroll Right",
+            Key::Code(36) => "↩",
+            Key::Code(76) => "⌤",
+            Key::Code(48) => "⇥",
+            Key::Code(49) => " Space",
+            Key::Code(51) => "⌫",
+            Key::Code(53) => "⎋",
+            Key::Code(117) => "⌦",
+            Key::Code(123) => "←",
+            Key::Code(124) => "→",
+            Key::Code(125) => "↓",
+            Key::Code(126) => "↑",
+            Key::Code(115) => "↖",
+            Key::Code(119) => "↘",
+            Key::Code(116) => "⇞",
+            Key::Code(121) => "⇟",
+            Key::Code(_) => return self.name(),
+        };
+        label.to_string()
+    }
+}
+
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map(|c| c.to_ascii_uppercase().to_string() + chars.as_str()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -221,5 +341,40 @@ mod tests {
         assert_eq!(Key::Char('z').code(&german), Some(16));
         assert_eq!(Key::Char('=').code(&german), Some(24));
         assert_eq!(Key::Char('ß').code(&german), None);
+    }
+
+    #[test]
+    fn names_read_back_as_the_same_chord() {
+        let m = Mods::CTRL.with(Mods::ALT);
+        let keys = NAMED.iter().map(|(_, code)| Key::Code(*code));
+        let keys = keys.chain(US_LAYOUT.iter().map(|(c, _)| Key::Char(*c)));
+        let others = [Key::Char('+'), Key::Char('ß'), Key::Char('ü'), Key::WheelUp, Key::WheelRight];
+        for key in keys.chain(others) {
+            for mods in (0..16).map(Mods) {
+                let chord = Chord { mods, key };
+                assert_eq!(Chord::parse(&chord.name(m), m), Ok(chord), "{}", chord.name(m));
+            }
+        }
+        assert_eq!(Chord { mods: Mods(15), key: Key::Code(116) }.name(m), "Mod+Cmd+Shift+Page_Up");
+        assert_eq!(Mods::parse(&m.name()), Ok(m));
+    }
+
+    #[test]
+    fn shows_what_the_key_types() {
+        let german = HashMap::from([('z', 16), ('y', 6), ('´', 24), ('ß', 27)]);
+        let show = |t| Chord::parse(t, Mods::ALT).unwrap().symbols(&german);
+        assert_eq!(show("Mod+Shift+Left"), "⌥⇧←");
+        assert_eq!(show("Mod+Z"), "⌥Z");
+        assert_eq!(show("Mod+Equal"), "⌥´");
+        assert_eq!(Chord::pressed(Mods::CMD, 27, &german).unwrap().name(Mods::ALT), "Cmd+ß");
+        assert_eq!(Chord::pressed(Mods::CMD, 36, &german).unwrap().name(Mods::ALT), "Cmd+Return");
+        assert_eq!(Chord::pressed(Mods::CMD, 83, &german), None);
+    }
+
+    #[test]
+    fn plain_keys_are_for_typing() {
+        let usable = |t| Chord::parse(t, Mods::ALT).unwrap().usable();
+        assert!(usable("Mod+X") && usable("F1") && usable("F12") && usable("Shift+F20"));
+        assert!(!usable("X") && !usable("Shift+X") && !usable("Return") && !usable("Shift+Left"));
     }
 }

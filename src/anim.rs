@@ -35,6 +35,18 @@ impl Curve {
     }
 }
 
+/// As [`Curve::parse`] reads it.
+impl std::fmt::Display for Curve {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Curve::Linear => f.write_str("linear"),
+            Curve::EaseOut => f.write_str("easeout"),
+            Curve::EaseInOut => f.write_str("easeinout"),
+            Curve::Spring { damping, stiffness } => write!(f, "spring:{damping},{stiffness}"),
+        }
+    }
+}
+
 /// One animated coordinate.
 #[derive(Clone, Copy, Debug)]
 pub struct Motion {
