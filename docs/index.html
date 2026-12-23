@@ -26,7 +26,7 @@
 </header>
 <div class="manual" id="manual">
 <nav aria-label="Manual"><ul>
-<li><a href="#install">Install</a></li><li><a href="#macos">macOS settings</a></li><li><a href="#use">Shortcuts</a></li><li><a href="#configure">Configure</a></li><li><a href="#command-line">Command line</a></li><li><a href="#actions">Actions</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#limits">Limits</a></li><li><a href="#develop">Develop</a></li>
+<li><a href="#install">Install</a></li><li><a href="#macos">macOS settings</a></li><li><a href="#use">Shortcuts</a></li><li><a href="#configure">Configure</a></li><li><a href="#command-line">Command line</a></li><li><a href="#actions">Actions</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#security">Security</a></li><li><a href="#limits">Limits</a></li><li><a href="#develop">Develop</a></li>
 </ul></nav>
 <main>
 <p class="status"><strong>Belinda is at an early stage.</strong> It runs on a Mac with real applications, but has not been tried with many of them. Its layout, focus and swipe logic is tested against a simulated desktop.</p>
@@ -271,11 +271,18 @@ belinda windows --json</code></pre>
 <p>Move the macOS gestures to four fingers as described under <a href="#macos">macOS settings</a>, or hold Mod and scroll with two fingers.</p>
 </section>
 
+<section id="security"><h2>Security</h2>
+<ul>
+<li>The configuration can run any command, so read one from someone else before using it.</li>
+<li>Commands started with <code>spawn</code> do not get Belinda’s Accessibility permission and ask for their own.</li>
+<li>The control socket is only open to your own user.</li>
+</ul></section>
+
 <section id="limits"><h2>Limits</h2>
 <ul>
 <li>macOS does not let windows leave the screen entirely. Columns scrolled out of view keep a 5-point sliver at the edge, and windows on other workspaces one point in a corner.</li>
 <li>Every application moves its own windows, so slow ones can lag behind the animation. Before macOS 14, the animation is not synchronized with the display.</li>
-<li>Belinda needs no changes to System Integrity Protection. It does use one private function, <code>_AXUIElementGetWindow</code>, so it cannot go in the App Store.</li>
+<li>Belinda needs no changes to System Integrity Protection. It does use private functions, such as <code>_AXUIElementGetWindow</code>, so it cannot go in the App Store.</li>
 </ul>
 <p>Belinda is modelled on <a href="https://github.com/noctalia-dev/umbriel">Umbriel</a>, a Wayland compositor. Not carried over: the dwindle, master and stacking layouts, vertical strips, tab groups, overview, scratchpad, pinned windows, borders, blur and shadows, focus follows mouse, and workspace slide animations.</p>
 </section>

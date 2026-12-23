@@ -8,6 +8,7 @@ mod ax;
 mod input;
 mod menu;
 mod settings;
+mod spawn;
 mod ticker;
 
 use crate::action::Action;
@@ -155,7 +156,7 @@ fn perform(effects: Vec<Effect>, mtm: MainThreadMarker) {
                 #[allow(deprecated)] // The replacement needs macOS 14 and may be declined.
                 NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
             }
-            Effect::Spawn(command) => spawn(&command),
+            Effect::Spawn(command) => run_command(&command),
             Effect::ReloadConfig => reload(mtm),
             Effect::OpenSettings => settings::open(mtm),
             Effect::Quit => quit(),
@@ -192,11 +193,10 @@ fn schedule() {
     });
 }
 
-fn spawn(command: &str) {
-    let child = std::process::Command::new("/bin/sh").args(["-c", command]).stdin(std::process::Stdio::null()).spawn();
-    match child {
+fn run_command(command: &str) {
+    match spawn::shell(command) {
         // Collect the exit status, or finished commands pile up as zombies.
-        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Ok(pid) => drop(std::thread::spawn(move || spawn::wait(pid))),
         Err(e) => eprintln!("belinda: spawn {command}: {e}"),
     }
 }

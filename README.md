@@ -87,6 +87,12 @@ with patterns can only be added there.
 `belinda actions` lists what can be bound. Scripts can run the same actions: `belinda msg window-focus-right`.
 `belinda windows` shows the current layout, `--json` for scripts. `belinda settings` opens the settings window.
 
+## Security
+
+- The configuration can run any command, so read one from someone else before using it.
+- Commands started with `spawn` do not get Belinda's Accessibility permission and ask for their own.
+- The control socket is only open to your own user.
+
 ## Limits
 
 - macOS does not let windows leave the screen entirely. Columns scrolled out of view keep a 5-point sliver at the edge,
@@ -94,7 +100,7 @@ with patterns can only be added there.
 - Every application moves its own windows, so slow ones can lag behind the animation. Before macOS 14, the animation is
   not synchronized with the display.
 - If Belinda is killed, windows stay where they were parked. Start it again to get them back.
-- It needs no changes to System Integrity Protection, but does use one private function (`_AXUIElementGetWindow`), so it
+- It needs no changes to System Integrity Protection, but does use private functions (such as `_AXUIElementGetWindow`), so it
   cannot go in the App Store.
 
 Not carried over from Umbriel: the dwindle, master and stacking layouts, vertical strips, tab groups, overview,

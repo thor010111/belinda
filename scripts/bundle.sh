@@ -25,5 +25,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 # Set BELINDA_SIGN_ID to a certificate name to keep the Accessibility permission across rebuilds.
-codesign --force --sign "${BELINDA_SIGN_ID:--}" "$app"
+# The hardened runtime keeps other programs from loading code into Belinda and using its permission.
+codesign --force --options runtime --sign "${BELINDA_SIGN_ID:--}" "$app"
 echo "Built $app"

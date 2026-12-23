@@ -43,7 +43,9 @@ pub fn serve(answer: impl Fn(&str) -> Result<String, String> + Send + 'static) -
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
+            // Nobody gets to hold up the others by not writing or not reading.
             let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
             let mut line = String::new();
             let mut reader = BufReader::new((&stream).take(64 * 1024));
             if reader.read_line(&mut line).is_err() {
