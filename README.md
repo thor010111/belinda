@@ -10,6 +10,8 @@ new program with a port of its scrolling layout. (Belinda, like Umbriel, is a mo
 > simulated desktop, and the macOS code passes the compiler's checks for Apple Silicon and Intel. How it behaves with
 > real applications is untested.
 
+**[Documentation](https://thor010111.github.io/belinda/)**
+
 ## Install
 
 Needs macOS 13 or later, a current [Rust](https://rustup.rs) and the Xcode command line tools

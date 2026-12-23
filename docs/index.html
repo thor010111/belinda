@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belinda, a scrolling window manager for macOS</title>
+<meta name="description" content="Install, use and configure Belinda, a window manager that puts macOS windows side by side on a scrolling strip.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2311505d'/%3E%3Cpath d='M0 8h6v16H0zM26 8h6v16h-6z' fill='%238ccbd1'/%3E%3Cpath d='M9 8h14v16H9z' fill='%23f2b632'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#manual">Skip to the manual</a>
+<header>
+<div class="intro">
+<h1>Belinda</h1>
+<p>A scrolling window manager for macOS. Windows sit side by side on a strip that is wider than the display. Opening one never resizes the others; the strip scrolls to whatever has focus.</p>
+<p class="links"><a href="#install">Install Belinda</a> <a href="https://github.com/thor010111/belinda">Source on GitHub</a></p>
+</div>
+<div class="stage" id="stage" tabindex="0" role="group" aria-label="Demo of the window strip. Arrow keys move focus."><div class="display"></div><div class="bezel"></div></div>
+<div class="controls">
+<div>
+<button data-do="left">Focus left</button><button data-do="right">Focus right</button><button data-do="moveLeft">Move left</button><button data-do="moveRight">Move right</button><button data-do="width">Cycle width</button><button data-do="stack">Stack or unstack</button><button data-do="maximize">Maximize</button><button data-do="open">Open window</button>
+</div>
+<p>Try it: the frame is your display. Click the strip to use the arrow keys, Shift and arrows, R, F and comma. On a real Mac, columns outside the frame wait at the display’s edge.</p>
+</div>
+</header>
+<div class="manual" id="manual">
+<nav aria-label="Manual"><ul>
+<li><a href="#install">Install</a></li><li><a href="#macos">macOS settings</a></li><li><a href="#use">Shortcuts</a></li><li><a href="#configure">Configure</a></li><li><a href="#command-line">Command line</a></li><li><a href="#actions">Actions</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#limits">Limits</a></li><li><a href="#develop">Develop</a></li>
+</ul></nav>
+<main>
+<p class="status"><strong>Belinda is at an early stage.</strong> Its layout, focus and swipe logic is tested against a simulated desktop. How it behaves with real applications is untested.</p>
+
+<section id="install"><h2>Install</h2>
+<p>There is no download yet, so you build Belinda yourself. You need macOS 13 or later, Rust 1.88 or later from <a href="https://rustup.rs">rustup.rs</a>, and the Xcode command line tools (<code>xcode-select --install</code>).</p>
+<pre><code>git clone https://github.com/thor010111/belinda.git
+cd belinda
+scripts/bundle.sh
+cp -R dist/Belinda.app /Applications/
+open /Applications/Belinda.app</code></pre>
+<h3>Allow Accessibility access</h3>
+<p>Belinda moves windows through the macOS Accessibility interface. Allow it under System Settings &gt; Privacy &amp; Security &gt; Accessibility. It starts by itself once allowed; until then, its menu bar item shows a warning triangle and links to the setting.</p>
+<h3>Add the command</h3>
+<pre><code>sudo ln -s /Applications/Belinda.app/Contents/MacOS/belinda /usr/local/bin/belinda</code></pre>
+<p>If <code>/usr/local/bin</code> does not exist, create it first with <code>sudo mkdir -p /usr/local/bin</code>.</p>
+</section>
+
+<section id="macos"><h2>macOS settings</h2>
+<p>A few macOS features compete with Belinda for the same gestures and windows.</p>
+<ul>
+<li><strong>Trackpad &gt; More Gestures:</strong> set “Swipe between full-screen apps” and “Mission Control” to four fingers. Otherwise macOS reacts to three-finger swipes too.</li>
+<li><strong>Desktop &amp; Dock &gt; Mission Control:</strong> keep “Displays have separate Spaces” on.</li>
+<li>Use one macOS Space per display. Belinda has its own workspaces.</li>
+<li>Turn off Stage Manager.</li>
+<li>Quit other window managers. Rectangle uses the same Ctrl+Option shortcuts.</li>
+</ul></section>
+
+<section id="use"><h2>Shortcuts</h2>
+<p>Mod is <kbd>Ctrl+Option</kbd> unless you <a href="#configure">change it</a>.</p>
+<h3>Focus and movement</h3><div class="scroll"><table><thead><tr><th>Input</th><th>Does</th></tr></thead><tbody>
+<tr><td>Three-finger swipe sideways, or Mod and two-finger scroll</td><td>Scroll the strip</td></tr>
+<tr><td><kbd>Mod+Arrows</kbd> or <kbd>Mod+H J K L</kbd></td><td>Move focus</td></tr>
+<tr><td><kbd>Mod+Home</kbd> <kbd>Mod+End</kbd></td><td>Focus the first or last column</td></tr>
+<tr><td><kbd>Mod+Tab</kbd></td><td>Focus the previously focused window</td></tr>
+<tr><td><kbd>Mod+Shift+Arrows</kbd> or <kbd>Mod+Shift+H J K L</kbd></td><td>Move the column sideways, or the window up and down in its column</td></tr>
+</tbody></table></div>
+<h3>Layout</h3><div class="scroll"><table><thead><tr><th>Input</th><th>Does</th></tr></thead><tbody>
+<tr><td><kbd>Mod+R</kbd></td><td>Cycle the column width through the presets; add Shift to go back</td></tr>
+<tr><td><kbd>Mod+Minus</kbd> <kbd>Mod+Equal</kbd></td><td>Narrow or widen the column; add Shift to change the window’s height in a stack</td></tr>
+<tr><td><kbd>Mod+Comma</kbd> <kbd>Mod+Period</kbd></td><td>Stack the window into the column to the left or right, or take it out of its stack</td></tr>
+<tr><td><kbd>Mod+Shift+Comma</kbd> <kbd>Mod+Shift+Period</kbd></td><td>Pull a window from the column to the left or right into this one</td></tr>
+<tr><td><kbd>Mod+F</kbd></td><td>Maximize the column, keeping gaps</td></tr>
+<tr><td><kbd>Mod+M</kbd></td><td>Fill the display without gaps</td></tr>
+<tr><td><kbd>Mod+Shift+F</kbd></td><td>Native macOS fullscreen</td></tr>
+<tr><td><kbd>Mod+C</kbd></td><td>Center the column</td></tr>
+<tr><td><kbd>Mod+T</kbd></td><td>Float or tile the window</td></tr>
+<tr><td><kbd>Mod+Shift+T</kbd></td><td>Switch focus between floating and tiled windows</td></tr>
+</tbody></table></div>
+<h3>Mouse</h3>
+<p>Drag a tiled window onto the middle of a column to stack it there, or near a column’s side to give it a column of its own. This works across displays too. Drag a window’s edge to resize its column.</p>
+<h3>Workspaces and displays</h3>
+<p>Each display has its own workspaces. There is always one empty workspace at the end, and others disappear when their last window leaves. Workspaces of a disconnected display move to the primary one and return when it is back.</p><div class="scroll"><table><thead><tr><th>Input</th><th>Does</th></tr></thead><tbody>
+<tr><td>Three-finger swipe up or down, or Mod and two-finger scroll</td><td>Switch workspace</td></tr>
+<tr><td><kbd>Mod+1</kbd> to <kbd>Mod+9</kbd></td><td>Go to a workspace; add Shift to take the window along</td></tr>
+<tr><td><kbd>Mod+U</kbd> <kbd>Mod+D</kbd></td><td>Previous or next workspace; add Shift to take the window along</td></tr>
+<tr><td><kbd>Mod+Cmd+Arrows</kbd></td><td>Focus another display; add Shift to take the column along</td></tr>
+</tbody></table></div>
+<h3>Session</h3><div class="scroll"><table><thead><tr><th>Input</th><th>Does</th></tr></thead><tbody>
+<tr><td><kbd>Mod+Return</kbd></td><td>Open Terminal</td></tr>
+<tr><td><kbd>Mod+Q</kbd></td><td>Close the window</td></tr>
+<tr><td><kbd>Mod+Shift+C</kbd></td><td>Reload the configuration</td></tr>
+<tr><td><kbd>Mod+Shift+Escape</kbd></td><td>Quit and bring every window back</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="configure"><h2>Configure</h2>
+<p>Belinda works without a configuration file. To change something, start from the defaults:</p>
+<pre><code>mkdir -p ~/.config/belinda
+belinda config example &gt; ~/.config/belinda/config.toml</code></pre>
+<p>The file reloads when you save it. If it contains a mistake, Belinda shows a notification and keeps the previous configuration. Unknown settings count as mistakes, so typos surface. If <code>XDG_CONFIG_HOME</code> is set, the file belongs in <code>belinda/config.toml</code> there.</p>
+<h3>Input</h3><div class="scroll"><table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>input.mod</code></td><td><code>"ctrl+alt"</code></td><td>What Mod stands for: <code>ctrl</code>, <code>alt</code>, <code>shift</code> and <code>cmd</code>, joined with <code>+</code>. Plain <code>alt</code> is easier to reach but takes over the characters Option types.</td></tr>
+<tr><td><code>input.touchpad.swipe_fingers</code></td><td><code>3</code></td><td>3, 4, or 0 to turn swipes off.</td></tr>
+<tr><td><code>input.touchpad.mod_scroll</code></td><td><code>true</code></td><td>Mod and a two-finger scroll does the same as a swipe.</td></tr>
+<tr><td><code>input.touchpad.natural_scroll</code></td><td><code>true</code></td><td>Content follows the fingers.</td></tr>
+<tr><td><code>input.touchpad.sensitivity</code></td><td><code>1.0</code></td><td>0.1 to 10.</td></tr>
+</tbody></table></div>
+<h3>Layout</h3><div class="scroll"><table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>layout.gap</code></td><td><code>8</code></td><td>Points between windows and around the strip, 0 to 200.</td></tr>
+<tr><td><code>layout.extent_presets</code></td><td><code>[0.333, 0.5, 0.667]</code></td><td>Sizes the cycle actions step through, as fractions of the display, 0.1 to 4.0.</td></tr>
+<tr><td><code>layout.offscreen_sliver</code></td><td><code>5</code></td><td>Points of a scrolled-out column that stay on the display, 1 to 50.</td></tr>
+<tr><td><code>layout.struts.left</code></td><td><code>0</code></td><td>Extra space at a display edge, for example for a status bar. Also <code>right</code>, <code>top</code> and <code>bottom</code>.</td></tr>
+<tr><td><code>layout.scrolling.default_extent_fraction</code></td><td><code>0.5</code></td><td>Width of a new column, 0.1 to 4.0.</td></tr>
+<tr><td><code>layout.scrolling.center_underfull_strip</code></td><td><code>true</code></td><td>Center the strip while it is narrower than the display.</td></tr>
+<tr><td><code>layout.scrolling.center_focused</code></td><td><code>"never"</code></td><td><code>never</code>, <code>always</code>, or <code>on_overflow</code>: center a column when it and the one focus came from do not fit together.</td></tr>
+<tr><td><code>layout.scrolling.scroll_step</code></td><td><code>60</code></td><td>Points per <code>layout-scroll-left</code> or <code>layout-scroll-right</code>, 1 to 1000.</td></tr>
+</tbody></table></div>
+<h3>Animation</h3><div class="scroll"><table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>animation.enabled</code></td><td><code>true</code></td><td>Animate window movement.</td></tr>
+<tr><td><code>animation.curve</code></td><td><code>"spring:1,900"</code></td><td><code>spring:&lt;damping&gt;,&lt;stiffness&gt;</code>, <code>easeout</code>, <code>easeinout</code> or <code>linear</code>. A spring sets its own duration.</td></tr>
+<tr><td><code>animation.duration_ms</code></td><td><code>250</code></td><td>Duration for the other curves, 0 to 5000.</td></tr>
+</tbody></table></div>
+<h3>Keybinds</h3>
+<p>A <code>[keybinds]</code> table replaces the whole built-in set, so keep the lines you still want.</p>
+<pre><code>[keybinds]
+"Mod+Left" = "window-focus-left"
+"Mod+B" = { action = "spawn open -a Safari", repeat = false }
+"Mod+WheelDown" = "window-focus-right"</code></pre>
+<p>Join modifiers and one key with <code>+</code>. Modifiers are <code>Mod</code>, <code>Ctrl</code>, <code>Alt</code>, <code>Shift</code> and <code>Cmd</code>. Keys are single characters, names such as <code>Return</code>, <code>Space</code>, <code>Page_Up</code>, <code>Minus</code> or <code>F1</code> to <code>F20</code>, and <code>WheelUp</code>, <code>WheelDown</code>, <code>WheelLeft</code> and <code>WheelRight</code>. Letters follow your keyboard layout. A held key repeats its action unless <code>repeat</code> is <code>false</code>.</p>
+<h3>Window rules</h3>
+<p>Rules decide how a window opens. All matching rules apply in order, and later values win.</p>
+<pre><code>[[window_rule]]
+match.app_id = "^com[.]apple[.]Safari$"
+default_scrolling_extent = 0.667
+default_workspace = 2</code></pre>
+<div class="scroll"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>match.app_id</code></td><td>Regular expression for the bundle identifier.</td></tr>
+<tr><td><code>match.title</code></td><td>Regular expression for the window title when the window opens.</td></tr>
+<tr><td><code>manage</code></td><td><code>false</code> leaves the window alone entirely.</td></tr>
+<tr><td><code>default_floating</code></td><td>Open floating (<code>true</code>) or tiled (<code>false</code>).</td></tr>
+<tr><td><code>default_workspace</code></td><td>Open on this workspace, 1 to 64. A number past the last workspace means the last one.</td></tr>
+<tr><td><code>default_scrolling_extent</code></td><td>Width of its column, 0.1 to 4.0.</td></tr>
+</tbody></table></div>
+<p><code>belinda windows</code> prints the bundle identifiers of open windows. The default configuration has rules that float System Settings, Calculator and Activity Monitor and ignore picture-in-picture windows. Once you have a configuration file, only the rules in it apply, so keep those if you want them.</p>
+</section>
+
+<section id="command-line"><h2>Command line</h2>
+<div class="scroll"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>belinda</code></td><td>Run the window manager</td></tr>
+<tr><td><code>belinda msg &lt;action&gt; [argument]</code></td><td>Run an action in the running instance</td></tr>
+<tr><td><code>belinda windows [--json]</code></td><td>List windows by display, workspace and column</td></tr>
+<tr><td><code>belinda actions</code></td><td>List every action</td></tr>
+<tr><td><code>belinda config validate [file]</code></td><td>Check the configuration</td></tr>
+<tr><td><code>belinda config example</code></td><td>Print the default configuration</td></tr>
+<tr><td><code>belinda config path</code></td><td>Print where the configuration is read from</td></tr>
+<tr><td><code>belinda --version</code></td><td>Print the version</td></tr>
+</tbody></table></div>
+<p>Scripts can run anything a shortcut can:</p>
+<pre><code>belinda msg window-focus-right
+belinda msg workspace-switch --index 2
+belinda windows --json</code></pre>
+<p>In the output of <code>belinda windows</code>, <code>*</code> marks the focused window and <code>2.1</code> means second column, first row.</p>
+</section>
+
+<section id="actions"><h2>Actions</h2>
+<p>Use these in keybinds and with <code>belinda msg</code>. Widths and heights are fractions of the display, so <code>0.5</code> is half and <code>+0.05</code> adds five percent. An <em>output</em> is a display.</p>
+<label for="filter">Filter actions</label><input id="filter" type="search" placeholder="workspace" autocomplete="off">
+<div class="scroll"><table id="action-list"><thead><tr><th>Action</th><th>Does</th></tr></thead><tbody>
+<tr><td><code>spawn &lt;command...&gt;</code></td><td>Run a shell command</td></tr>
+<tr><td><code>window-focus-left</code></td><td>Focus the column to the left</td></tr>
+<tr><td><code>window-focus-right</code></td><td>Focus the column to the right</td></tr>
+<tr><td><code>window-focus-up</code></td><td>Focus the window above in the column</td></tr>
+<tr><td><code>window-focus-down</code></td><td>Focus the window below in the column</td></tr>
+<tr><td><code>window-focus-or-workspace-up</code></td><td>Focus up, or the previous workspace at the edge</td></tr>
+<tr><td><code>window-focus-or-workspace-down</code></td><td>Focus down, or the next workspace at the edge</td></tr>
+<tr><td><code>window-focus-or-output-left</code></td><td>Focus left, or the display to the left at the edge</td></tr>
+<tr><td><code>window-focus-or-output-right</code></td><td>Focus right, or the display to the right at the edge</td></tr>
+<tr><td><code>window-focus-next</code></td><td>Focus the next window in layout order</td></tr>
+<tr><td><code>window-focus-previous</code></td><td>Focus the previous window in layout order</td></tr>
+<tr><td><code>window-focus-last</code></td><td>Focus the previously focused window</td></tr>
+<tr><td><code>window-focus &lt;window-id&gt;</code></td><td>Focus a window by ID</td></tr>
+<tr><td><code>window-focus-switch-floating</code></td><td>Focus the last window of the opposite floating state</td></tr>
+<tr><td><code>column-focus-first</code></td><td>Focus the first column</td></tr>
+<tr><td><code>column-focus-last</code></td><td>Focus the last column</td></tr>
+<tr><td><code>output-focus-left</code></td><td>Focus the display to the left</td></tr>
+<tr><td><code>output-focus-right</code></td><td>Focus the display to the right</td></tr>
+<tr><td><code>output-focus-up</code></td><td>Focus the display above</td></tr>
+<tr><td><code>output-focus-down</code></td><td>Focus the display below</td></tr>
+<tr><td><code>column-move-left</code></td><td>Move the focused column one position left</td></tr>
+<tr><td><code>column-move-right</code></td><td>Move the focused column one position right</td></tr>
+<tr><td><code>column-move-to-first</code></td><td>Move the focused column to the first position</td></tr>
+<tr><td><code>column-move-to-last</code></td><td>Move the focused column to the last position</td></tr>
+<tr><td><code>column-center</code></td><td>Center the focused column</td></tr>
+<tr><td><code>window-move-left</code></td><td>Move the window&#x27;s column left, or a float to the left edge</td></tr>
+<tr><td><code>window-move-right</code></td><td>Move the window&#x27;s column right, or a float to the right edge</td></tr>
+<tr><td><code>window-move-up</code></td><td>Move up in the column, or a float to the top edge</td></tr>
+<tr><td><code>window-move-down</code></td><td>Move down in the column, or a float to the bottom edge</td></tr>
+<tr><td><code>window-move-or-workspace-up</code></td><td>Move up, or to the previous workspace at the edge</td></tr>
+<tr><td><code>window-move-or-workspace-down</code></td><td>Move down, or to the next workspace at the edge</td></tr>
+<tr><td><code>window-swap-left</code></td><td>Swap with the window to the left</td></tr>
+<tr><td><code>window-swap-right</code></td><td>Swap with the window to the right</td></tr>
+<tr><td><code>window-swap-up</code></td><td>Swap with the window above</td></tr>
+<tr><td><code>window-swap-down</code></td><td>Swap with the window below</td></tr>
+<tr><td><code>window-consume-left</code></td><td>Stack the focused window into the column left</td></tr>
+<tr><td><code>window-consume-right</code></td><td>Stack the focused window into the column right</td></tr>
+<tr><td><code>window-consume-from-left</code></td><td>Pull the left column&#x27;s window into the focused column</td></tr>
+<tr><td><code>window-consume-from-right</code></td><td>Pull the right column&#x27;s window into the focused column</td></tr>
+<tr><td><code>window-consume-or-expel-left</code></td><td>Split the window out, or stack it into the column left</td></tr>
+<tr><td><code>window-consume-or-expel-right</code></td><td>Split the window out, or stack it into the column right</td></tr>
+<tr><td><code>layout-scroll-left</code></td><td>Scroll the strip toward its start</td></tr>
+<tr><td><code>layout-scroll-right</code></td><td>Scroll the strip toward its end</td></tr>
+<tr><td><code>window-cycle-primary-extent</code></td><td>Cycle the width through the presets</td></tr>
+<tr><td><code>window-cycle-primary-extent-back</code></td><td>Cycle the width presets in reverse</td></tr>
+<tr><td><code>window-modify-primary-extent &lt;delta&gt;</code></td><td>Change the width by a fraction</td></tr>
+<tr><td><code>window-set-primary-extent &lt;fraction&gt;</code></td><td>Set the width</td></tr>
+<tr><td><code>window-cycle-secondary-extent</code></td><td>Cycle the height through the presets</td></tr>
+<tr><td><code>window-cycle-secondary-extent-back</code></td><td>Cycle the height presets in reverse</td></tr>
+<tr><td><code>window-modify-secondary-extent &lt;delta&gt;</code></td><td>Change the height by a fraction</td></tr>
+<tr><td><code>window-set-secondary-extent &lt;fraction&gt;</code></td><td>Set the height</td></tr>
+<tr><td><code>window-close</code></td><td>Close the focused window</td></tr>
+<tr><td><code>window-toggle-floating</code></td><td>Float or tile the focused window</td></tr>
+<tr><td><code>window-toggle-maximize</code></td><td>Toggle full width, keeping gaps</td></tr>
+<tr><td><code>window-toggle-maximize-to-edges</code></td><td>Toggle filling the display without gaps</td></tr>
+<tr><td><code>window-toggle-fullscreen</code></td><td>Toggle native macOS fullscreen</td></tr>
+<tr><td><code>workspace-switch --index &lt;n&gt;</code></td><td>Switch to a workspace on this display</td></tr>
+<tr><td><code>workspace-next</code></td><td>Switch to the next workspace</td></tr>
+<tr><td><code>workspace-previous</code></td><td>Switch to the previous workspace</td></tr>
+<tr><td><code>workspace-focus-last</code></td><td>Switch to the previously active workspace</td></tr>
+<tr><td><code>window-move-to-workspace --index &lt;n&gt;</code></td><td>Move the window to a workspace and follow it</td></tr>
+<tr><td><code>window-move-to-workspace-next</code></td><td>Move the window to the next workspace</td></tr>
+<tr><td><code>window-move-to-workspace-previous</code></td><td>Move the window to the previous workspace</td></tr>
+<tr><td><code>window-move-to-workspace-silent --index &lt;n&gt;</code></td><td>Move the window to a workspace without following</td></tr>
+<tr><td><code>column-move-to-workspace --index &lt;n&gt;</code></td><td>Move the column to a workspace and follow it</td></tr>
+<tr><td><code>column-move-to-workspace-next</code></td><td>Move the column to the next workspace</td></tr>
+<tr><td><code>column-move-to-workspace-previous</code></td><td>Move the column to the previous workspace</td></tr>
+<tr><td><code>window-move-to-output-left</code></td><td>Move the window to the display to the left</td></tr>
+<tr><td><code>window-move-to-output-right</code></td><td>Move the window to the display to the right</td></tr>
+<tr><td><code>window-move-to-output-up</code></td><td>Move the window to the display above</td></tr>
+<tr><td><code>window-move-to-output-down</code></td><td>Move the window to the display below</td></tr>
+<tr><td><code>column-move-to-output-left</code></td><td>Move the column to the display to the left</td></tr>
+<tr><td><code>column-move-to-output-right</code></td><td>Move the column to the display to the right</td></tr>
+<tr><td><code>column-move-to-output-up</code></td><td>Move the column to the display above</td></tr>
+<tr><td><code>column-move-to-output-down</code></td><td>Move the column to the display below</td></tr>
+<tr><td><code>config-reload</code></td><td>Reload the configuration file</td></tr>
+<tr><td><code>session-quit</code></td><td>Quit Belinda and bring every window back on screen</td></tr>
+</tbody></table></div>
+<p id="no-match" hidden>No action matches. Try a shorter word, such as “move” or “focus”.</p>
+</section>
+
+<section id="troubleshooting"><h2>Troubleshooting</h2>
+<h3>Nothing happens after starting</h3>
+<p>Look at the menu bar item. A warning triangle means the Accessibility permission is missing. To see Belinda’s messages, quit it and run it in a terminal; the terminal may then be the application that needs the permission. <kbd>Ctrl+C</kbd> quits and brings all windows back.</p>
+<pre><code>/Applications/Belinda.app/Contents/MacOS/belinda</code></pre>
+<h3>The permission is gone after a rebuild</h3>
+<p>The app is signed ad hoc, so macOS may treat a rebuild as a new application. Remove Belinda from the Accessibility list and add it again. To avoid this, build with your own code signing certificate:</p>
+<pre><code>BELINDA_SIGN_ID="Your certificate name" scripts/bundle.sh</code></pre>
+<h3>Windows are stuck at the display’s edge</h3>
+<p>If Belinda was killed, windows stay where they were parked. Start it again to get them back, then quit it from the menu bar.</p>
+<h3>Swipes also trigger Mission Control</h3>
+<p>Move the macOS gestures to four fingers as described under <a href="#macos">macOS settings</a>, or hold Mod and scroll with two fingers.</p>
+</section>
+
+<section id="limits"><h2>Limits</h2>
+<ul>
+<li>macOS does not let windows leave the screen entirely. Columns scrolled out of view keep a 5-point sliver at the edge, and windows on other workspaces one point in a corner.</li>
+<li>Every application moves its own windows, so slow ones lag behind the animation.</li>
+<li>Belinda needs no changes to System Integrity Protection. It does use one private function, <code>_AXUIElementGetWindow</code>, so it cannot go in the App Store.</li>
+</ul>
+<p>Belinda is modelled on <a href="https://github.com/noctalia-dev/umbriel">Umbriel</a>, a Wayland compositor. Not carried over: the dwindle, master and stacking layouts, vertical strips, tab groups, overview, scratchpad, pinned windows, borders, blur and shadows, focus follows mouse, and workspace slide animations.</p>
+</section>
+
+<section id="develop"><h2>Develop</h2>
+<ul>
+<li><code>src/manager.rs</code> turns events into effects and knows nothing about macOS.</li>
+<li><code>src/strip.rs</code> is the scrolling layout, <code>src/swipe.rs</code> the swipe physics.</li>
+<li><code>src/mac/</code> connects them to the system.</li>
+</ul>
+<p>The tests run on any platform. The last two commands run the random test for longer, and check the macOS code from Linux.</p>
+<pre><code>cargo test
+BELINDA_SEEDS=40000 cargo test --release
+cargo check --target aarch64-apple-darwin</code></pre>
+</section>
+<footer>MIT licensed. The scrolling layout and swipe physics are ported from Umbriel; see the <a href="https://github.com/thor010111/belinda/blob/main/LICENSE">license</a>. Belinda, like Umbriel, is a moon of Uranus.</footer>
+</main>
+</div>
+<script src="demo.js"></script>
+</body>
+</html>
