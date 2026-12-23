@@ -124,6 +124,10 @@ fn perform(effects: Vec<Effect>, mtm: MainThreadMarker) {
             Effect::Quit => quit(),
         }
     }
+    let position = RUNTIME.with_borrow(|runtime| runtime.as_ref().and_then(|r| r.manager.workspace_position()));
+    if let Some(position) = position {
+        menu::show_workspace(position, mtm);
+    }
     schedule();
 }
 
@@ -484,6 +488,8 @@ fn start(mtm: MainThreadMarker) -> Result<(), String> {
         frame_time: frame_time(mtm),
     };
     RUNTIME.set(Some(runtime));
+    // Before the first event, which adds the workspace to it.
+    menu::show(menu::Status::Running, mtm);
     handle(Event::Displays(displays), mtm);
     observe_everything();
     for running in NSWorkspace::sharedWorkspace().runningApplications().iter() {
@@ -492,6 +498,5 @@ fn start(mtm: MainThreadMarker) -> Result<(), String> {
         }
     }
     watch_config();
-    menu::show(menu::Status::Running, mtm);
     Ok(())
 }

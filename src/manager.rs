@@ -381,6 +381,11 @@ impl Manager {
         if self.monitors.is_empty() { None } else { self.workspace().focus }
     }
 
+    /// The active workspace of the focused display, counted from 1, and how many that display has.
+    pub fn workspace_position(&self) -> Option<(usize, usize)> {
+        self.monitors.get(self.focused_monitor).map(|m| (m.active + 1, m.workspaces.len()))
+    }
+
     fn monitor_at(&self, x: f64, y: f64) -> Option<usize> {
         self.monitors.iter().position(|m| m.display.frame.contains(x, y))
     }
