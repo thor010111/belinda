@@ -21,6 +21,10 @@ use std::time::{Duration, Instant};
 const ECHO: Duration = Duration::from_millis(120);
 /// How long an application gets to apply a size before it is checked.
 const VERIFY_AFTER: Duration = Duration::from_millis(100);
+/// How long an application may take to launch before it is given up on.
+const LAUNCH_LIMIT: Duration = Duration::from_secs(60);
+/// When to look again after a window opened. Some only find out what they are a moment later.
+const LOOK_AGAIN: [Duration; 3] = [Duration::from_millis(30), Duration::from_millis(100), Duration::from_millis(250)];
 /// How long to wait for a change of Space to explain why a window left the list.
 const VANISH_AFTER: Duration = Duration::from_millis(1500);
 
@@ -183,6 +187,7 @@ impl App {
             return;
         }
         app.rescan();
+        app.look_again();
         app.report_focus();
         APP.set(Some(app));
         let _ = handle.0.run_loop.set(Loop(run_loop));
@@ -211,7 +216,8 @@ impl App {
         // SAFETY: reading a framework constant.
         run_loop.add_source(Some(&source), unsafe { kCFRunLoopDefaultMode });
         self.observer = Some(observer);
-        for attempt in 0..40 {
+        let started = Instant::now();
+        loop {
             match self.watch(&self.element, "AXWindowCreated") {
                 Ok(()) => {
                     for name in ["AXFocusedWindowChanged", "AXMainWindowChanged"] {
@@ -219,13 +225,14 @@ impl App {
                     }
                     return true;
                 }
-                Err(AXError::CannotComplete) if !self.stopping() => {
-                    std::thread::sleep(Duration::from_millis(if attempt < 10 { 100 } else { 500 }));
+                Err(AXError::CannotComplete) if !self.stopping() && started.elapsed() < LAUNCH_LIMIT => {
+                    // Its first window waits for this, so ask often at first.
+                    let quick = started.elapsed() < Duration::from_secs(3);
+                    std::thread::sleep(Duration::from_millis(if quick { 20 } else { 250 }));
                 }
                 Err(_) => return false,
             }
         }
-        false
     }
 
     fn watch(&self, element: &Element, name: &str) -> Result<(), AXError> {
@@ -248,8 +255,7 @@ impl App {
         match name {
             "AXWindowCreated" => {
                 self.rescan();
-                // Some windows only find out what they are a moment after they open.
-                self.handle.post_later(Duration::from_millis(250), Command::Rescan);
+                self.look_again();
             }
             "AXFocusedWindowChanged" | "AXMainWindowChanged" => {
                 // Switching between native tabs shows up here first.
@@ -292,6 +298,12 @@ impl App {
     fn info(&self, id: WindowId, element: &Element, floating: bool, frame: Rect) -> WindowInfo {
         let title = element.text("AXTitle").unwrap_or_default();
         WindowInfo { id, pid: self.pid, app_id: self.app_id.clone(), title, frame, floating }
+    }
+
+    fn look_again(&self) {
+        for delay in LOOK_AGAIN {
+            self.handle.post_later(delay, Command::Rescan);
+        }
     }
 
     fn rescan(&mut self) {

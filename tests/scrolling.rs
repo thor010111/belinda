@@ -1,6 +1,7 @@
 //! The scrolling strip, end to end: actions and swipes in, window frames out.
 
 mod common;
+use belinda::action::Action;
 use belinda::geometry::Rect;
 use belinda::manager::{Effect, Event};
 use common::Mac;
@@ -76,6 +77,37 @@ fn a_window_opening_without_focus_does_not_scroll() {
     mac.open_as(3, "app", "", Rect::new(0.0, 100.0, 500.0, 500.0), false);
     mac.settle();
     assert_eq!((mac.x(1), mac.x(2), mac.x(3)), (LEFT, MIDDLE, 1611.0));
+}
+
+#[test]
+fn a_new_window_appears_in_place_while_the_others_glide() {
+    let mut mac = Mac::new("");
+    mac.open([1]);
+    let from = mac.x(1);
+    mac.open_as(2, "app", "window", Rect::new(300.0, 200.0, 700.0, 500.0), false);
+    mac.user_focus(2);
+    let placed = mac.x(2);
+    mac.run(0.05);
+    assert!(mac.x(1) < from && mac.x(1) > LEFT, "the first window is on its way");
+    assert_eq!(mac.x(2), placed);
+    mac.settle();
+    assert_eq!((mac.x(1), mac.x(2)), (LEFT, placed));
+}
+
+#[test]
+fn a_new_window_beyond_the_edge_does_not_jump_there_and_back() {
+    let mut mac = Mac::new("");
+    mac.open([1, 2]);
+    mac.open_as(3, "app", "window", Rect::new(300.0, 200.0, 700.0, 500.0), false);
+    mac.run(0.02);
+    assert!(mac.x(3) < MIDDLE, "still near where it opened");
+    mac.user_focus(3);
+    assert_eq!(mac.x(3), MIDDLE);
+    // Later moves are animated again.
+    mac.settle();
+    mac.send(Event::Action(Action::parse("window-focus 1").unwrap()));
+    mac.run(0.05);
+    assert!(mac.x(3) > MIDDLE && mac.x(3) < 1600.0, "gliding out: {}", mac.x(3));
 }
 
 #[test]
