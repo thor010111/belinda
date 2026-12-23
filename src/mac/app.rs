@@ -136,7 +136,10 @@ struct App {
     windows: BTreeMap<WindowId, Tracked>,
     active: bool,
     hidden: bool,
-    /// We switched AXEnhancedUserInterface off, which makes some applications animate every move.
+    /// The application has AXEnhancedUserInterface on, which makes some applications animate every move. Looked up only
+    /// at rest: a busy application takes long to answer, and would hold up its own windows with every frame.
+    enhanced: bool,
+    /// We switched it off for the time being.
     enhanced_off: bool,
     space_changed: Option<Instant>,
     handle: Handle,
@@ -178,6 +181,7 @@ impl App {
             windows: BTreeMap::new(),
             active,
             hidden,
+            enhanced: false,
             enhanced_off: false,
             space_changed: None,
             handle: handle.clone(),
@@ -186,6 +190,7 @@ impl App {
             super::forget(pid);
             return;
         }
+        app.enhanced = app.enhanced_now();
         app.rescan();
         app.look_again();
         app.report_focus();
@@ -530,8 +535,12 @@ impl App {
         }
     }
 
+    fn enhanced_now(&self) -> bool {
+        self.element.flag("AXEnhancedUserInterface") == Some(true)
+    }
+
     fn place(&mut self, placements: BTreeMap<WindowId, Placement>) {
-        if !self.enhanced_off && self.element.flag("AXEnhancedUserInterface") == Some(true) {
+        if self.enhanced && !self.enhanced_off {
             self.enhanced_off = self.element.set_flag("AXEnhancedUserInterface", false).is_ok();
         }
         for (id, Placement { frame, resize, settled }) in placements {
@@ -559,11 +568,19 @@ impl App {
         // Restore what we switched off once nothing is moving anymore.
         let moving = !lock(&self.handle.0.placements).is_empty()
             || self.windows.values().any(|t| t.commanded.is_some_and(|at| at.elapsed() < VERIFY_AFTER / 2));
-        if self.enhanced_off && !moving {
-            self.enhanced_off = false;
-            let _ = self.element.set_flag("AXEnhancedUserInterface", true);
+        if !moving {
+            if self.enhanced_off {
+                self.enhanced_off = false;
+                let _ = self.element.set_flag("AXEnhancedUserInterface", true);
+            } else {
+                self.enhanced = self.enhanced_now();
+            }
         }
         let Some(tracked) = self.windows.get_mut(&id) else { return };
+        // Under a swipe, every frame counts as finished. Only the last one is worth asking the application about.
+        if tracked.commanded.is_some_and(|at| at.elapsed() < VERIFY_AFTER / 2) {
+            return;
+        }
         let Some(wanted) = tracked.wanted.take() else { return };
         let Some(mut actual) = tracked.element.frame() else { return };
         if !actual.near(&wanted, 2.0) {
