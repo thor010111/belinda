@@ -7,6 +7,7 @@ mod app;
 mod ax;
 mod input;
 mod menu;
+mod ticker;
 
 use crate::action::Action;
 use crate::config::Config;
@@ -30,21 +31,41 @@ use objc2_app_kit::{
 use objc2_application_services::{AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFType, CFUUID};
 use objc2_foundation::{
-    NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSNotificationName, NSString, NSTimer,
+    NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSNotificationName, NSString,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ptr::NonNull;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use ticker::Ticker;
 
 struct Runtime {
     manager: Manager,
     apps: HashMap<i32, Handle>,
     owners: HashMap<WindowId, i32>,
     started: Instant,
-    timer: Option<Retained<NSTimer>>,
-    frame_time: f64,
+    ticker: Ticker,
+    /// Fingers are on the touchpad, and how far they got since the last frame. A touchpad reports more or less often than
+    /// the display refreshes; passed on as it comes, some frames would show two steps and others none.
+    swiping: bool,
+    travel: (f64, f64),
+}
+
+impl Runtime {
+    fn now(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
+    }
+
+    /// Tells the manager how far the fingers have moved.
+    fn catch_up(&mut self) -> Vec<Effect> {
+        let (dx, dy) = std::mem::take(&mut self.travel);
+        if (dx, dy) == (0.0, 0.0) {
+            return Vec::new();
+        }
+        let now = self.now();
+        self.manager.handle(Event::SwipeMove { dx, dy }, now)
+    }
 }
 
 thread_local! {
@@ -78,6 +99,12 @@ fn handle(event: Event, mtm: MainThreadMarker) {
     let effects = RUNTIME.with_borrow_mut(|runtime| {
         let Some(runtime) = runtime else { return Vec::new() };
         match &event {
+            Event::SwipeMove { dx, dy } if runtime.swiping => {
+                runtime.travel = (runtime.travel.0 + dx, runtime.travel.1 + dy);
+                return Vec::new();
+            }
+            Event::SwipeBegin { .. } => runtime.swiping = true,
+            Event::SwipeEnd { .. } => runtime.swiping = false,
             // Still in the queue when its application quit.
             Event::Opened(info) | Event::Replaced { new: info, .. } if !runtime.apps.contains_key(&info.pid) => {
                 return Vec::new();
@@ -86,8 +113,10 @@ fn handle(event: Event, mtm: MainThreadMarker) {
             Event::Closed(id) => drop(runtime.owners.remove(id)),
             _ => {}
         }
-        let now = runtime.started.elapsed().as_secs_f64();
-        runtime.manager.handle(event, now)
+        let mut effects = runtime.catch_up();
+        let now = runtime.now();
+        effects.extend(runtime.manager.handle(event, now));
+        effects
     });
     perform(effects, mtm);
 }
@@ -97,11 +126,14 @@ fn managing() -> bool {
     RUNTIME.with_borrow(|runtime| runtime.is_some())
 }
 
-fn tick(mtm: MainThreadMarker) {
+/// Shows the state of `age` seconds ago, when the current frame began.
+fn tick(age: f64, mtm: MainThreadMarker) {
     let effects = RUNTIME.with_borrow_mut(|runtime| {
         let Some(runtime) = runtime else { return Vec::new() };
-        let now = runtime.started.elapsed().as_secs_f64();
-        runtime.manager.tick(now)
+        let mut effects = runtime.catch_up();
+        let now = runtime.now() - age;
+        effects.extend(runtime.manager.tick(now));
+        effects
     });
     perform(effects, mtm);
 }
@@ -139,28 +171,18 @@ fn with_owner(id: WindowId, f: impl FnOnce(&Handle)) {
     });
 }
 
-/// Keeps the timer running exactly while the manager has something in motion.
+/// Keeps the ticker running exactly while the manager has something in motion, or is about to.
 fn schedule() {
     RUNTIME.with_borrow_mut(|runtime| {
         let Some(runtime) = runtime else { return };
         let next = runtime.manager.next_tick();
-        if next == Some(0.0) {
-            if runtime.timer.is_none() {
-                let block = RcBlock::new(|_: NonNull<NSTimer>| {
-                    tick(MainThreadMarker::new().expect("timers on the main run loop fire on the main thread"));
-                });
-                // SAFETY: the block captures nothing and runs on this thread's run loop.
-                let timer =
-                    unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(runtime.frame_time, true, &block) };
-                runtime.timer = Some(timer);
-            }
+        let moving = next == Some(0.0) || runtime.swiping;
+        runtime.ticker.run(moving);
+        if moving {
             return;
         }
-        if let Some(timer) = runtime.timer.take() {
-            timer.invalidate();
-        }
         if let Some(delay) = next {
-            after(Duration::from_secs_f64(delay), || on_main(tick));
+            after(Duration::from_secs_f64(delay), || on_main(|mtm| tick(0.0, mtm)));
         }
     });
 }
@@ -242,11 +264,6 @@ fn displays(mtm: MainThreadMarker) -> Vec<Display> {
     screens.iter().filter_map(display).collect()
 }
 
-fn frame_time(mtm: MainThreadMarker) -> f64 {
-    let fastest = NSScreen::screens(mtm).iter().map(|s| s.maximumFramesPerSecond()).max().unwrap_or(60);
-    1.0 / fastest.clamp(60, 120) as f64
-}
-
 fn displays_changed(mtm: MainThreadMarker) {
     let displays = displays(mtm);
     if displays.is_empty() {
@@ -255,7 +272,7 @@ fn displays_changed(mtm: MainThreadMarker) {
     input::set_displays(displays.iter().map(|d| d.frame).collect());
     RUNTIME.with_borrow_mut(|runtime| {
         if let Some(runtime) = runtime {
-            runtime.frame_time = frame_time(mtm);
+            runtime.ticker = Ticker::new(mtm);
         }
     });
     handle(Event::Displays(displays), mtm);
@@ -484,8 +501,9 @@ fn start(mtm: MainThreadMarker) -> Result<(), String> {
         apps: HashMap::new(),
         owners: HashMap::new(),
         started: Instant::now(),
-        timer: None,
-        frame_time: frame_time(mtm),
+        ticker: Ticker::new(mtm),
+        swiping: false,
+        travel: (0.0, 0.0),
     };
     RUNTIME.set(Some(runtime));
     // Before the first event, which adds the workspace to it.
