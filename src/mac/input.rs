@@ -2,7 +2,7 @@
 //!
 //! The tap sits in front of all input, so the callback only looks things up and queues events.
 
-use super::{emit, on_main, settings};
+use super::{emit, on_main, settings, touch};
 use crate::action::Action;
 use crate::config::{Bind, Config, Gestures};
 use crate::geometry::Rect;
@@ -26,6 +26,11 @@ const GESTURE: CGEventType = CGEventType(29);
 /// Height of a touchpad relative to its width; touch positions are normalized on both axes.
 const TOUCHPAD_ASPECT: f64 = 0.65;
 
+/// Events without touches in a row before AppKit has to read the touchpads anew. A few are normal.
+const PATIENCE: u32 = 10;
+/// Events until the next try when that did not help.
+const RETRY: u32 = 200;
+
 const PHASE_BEGAN: i64 = 1;
 const PHASE_ENDED: i64 = 4;
 const PHASE_CANCELLED: i64 = 8;
@@ -34,6 +39,17 @@ const PHASE_CANCELLED: i64 = 8;
 enum Source {
     Touches,
     Scroll,
+}
+
+/// What the touchpad has sent, for `belinda input`.
+#[derive(Default)]
+struct Seen {
+    events: u64,
+    without_touches: u64,
+    /// Times AppKit had to read the touchpads anew, and touches seen since the last one.
+    reconnects: u64,
+    touches_since: u64,
+    swipes: u64,
 }
 
 struct Input {
@@ -51,6 +67,9 @@ struct Input {
     swallow_momentum: bool,
     /// The settings window waits for a shortcut to be typed.
     recording: bool,
+    /// Gesture events without touches in a row.
+    without_touches: u32,
+    seen: Seen,
 }
 
 thread_local! {
@@ -70,6 +89,8 @@ pub fn start(config: &Config, displays: Vec<Rect>) -> Result<(), String> {
         fingers: None,
         swallow_momentum: false,
         recording: false,
+        without_touches: 0,
+        seen: Seen::default(),
     };
     input.configure(config);
     let types =
@@ -95,6 +116,21 @@ pub fn start(config: &Config, displays: Vec<Rect>) -> Result<(), String> {
     input.tap = Some(tap);
     INPUT.set(Some(input));
     Ok(())
+}
+
+/// What the touchpad has sent, to tell why a swipe did nothing.
+pub fn describe() -> Option<String> {
+    INPUT.with_borrow(|input| {
+        let input = input.as_ref()?;
+        let Seen { events, without_touches, reconnects, touches_since, swipes } = &input.seen;
+        let known = touch::devices().map_or("unknown".to_string(), |n| n.to_string());
+        Some(format!(
+            "Touchpads known to AppKit: {known}\nGesture events: {events}\n  without touches: {without_touches}\n  \
+             without touches in a row, now: {}\nTouchpads read anew: {reconnects}\n  \
+             events with touches since: {touches_since}\nSwipes begun: {swipes}\n",
+            input.without_touches
+        ))
+    })
 }
 
 /// Applies a new configuration or keyboard layout.
@@ -289,6 +325,7 @@ impl Input {
         if native.r#type() != NSEventType::Gesture {
             return false;
         }
+        self.seen.events += 1;
         let swiping = self.swiping == Some(Source::Touches);
         if native.phase().intersects(NSEventPhase::Ended | NSEventPhase::Cancelled) {
             self.fingers = None;
@@ -310,8 +347,22 @@ impl Input {
         }
         if !any {
             // Phase events without touches come in between samples. The fingers are still down.
+            self.seen.without_touches += 1;
+            self.without_touches = self.without_touches.wrapping_add(1);
+            if self.without_touches % RETRY == PATIENCE {
+                self.seen.reconnects += 1;
+                self.seen.touches_since = 0;
+                // Not from inside the event tap, which holds up all input.
+                on_main(|_| {
+                    if let Err(e) = touch::reconnect() {
+                        eprintln!("belinda: cannot read the touchpads anew: {e}");
+                    }
+                });
+            }
             return swiping;
         }
+        self.without_touches = 0;
+        self.seen.touches_since += 1;
         if count != self.gestures.fingers {
             self.fingers = None;
             if swiping {
@@ -322,6 +373,7 @@ impl Input {
         let now = (sum.0 / count as f64, sum.1 / count as f64);
         let last = self.fingers.replace(now);
         if !swiping {
+            self.seen.swipes += 1;
             self.begin(Source::Touches, event);
         } else if let Some(last) = last.filter(|_| !landed) {
             // Touch positions grow upward, swipes downward.

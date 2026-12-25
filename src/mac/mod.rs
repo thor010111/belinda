@@ -10,6 +10,7 @@ mod menu;
 mod settings;
 mod spawn;
 mod ticker;
+mod touch;
 
 use crate::action::Action;
 use crate::config::Config;
@@ -469,6 +470,9 @@ fn answer(request: &str) -> Result<String, String> {
         ("windows", _) => on_main(move |_| {
             let state = RUNTIME.with_borrow(|r| r.as_ref().map(|r| r.manager.describe()));
             let _ = reply.send(state.map(|s| format!("{s}\n")).ok_or_else(|| WAITING.to_string()));
+        }),
+        ("input", _) => on_main(move |_| {
+            let _ = reply.send(input::describe().ok_or_else(|| WAITING.to_string()));
         }),
         _ => return Err(format!("unknown request `{request}`")),
     }
