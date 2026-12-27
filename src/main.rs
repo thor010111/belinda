@@ -11,6 +11,7 @@ Usage:
   belinda settings                 Open the settings window
   belinda msg <action> [argument]  Run an action in the running instance
   belinda windows [--json]         List windows by display, workspace and column
+  belinda input                    Show what arrives from the touchpad, for when swipes do nothing
   belinda actions                  List every action
   belinda config validate [file]   Check the configuration
   belinda config example           Print the default configuration
@@ -39,6 +40,7 @@ fn run(words: &[&str]) -> Result<String, String> {
         ["msg", action @ ..] if !action.is_empty() => ipc::request(&format!("msg {}", action.join(" ")))?,
         ["windows", "--json"] => ipc::request("windows")?,
         ["windows"] => list(&ipc::request("windows")?)?,
+        ["input"] => ipc::request("input")?,
         ["actions"] => {
             ACTIONS.iter().map(|(name, arg, about)| format!("{:<48} {about}\n", format!("{name} {arg}"))).collect()
         }
